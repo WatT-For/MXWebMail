@@ -10,6 +10,7 @@ Catégories, dans l'ordre : `Sécurité`, `Ajouté`, `Modifié`, `Corrigé`, `Ob
 
 ### Modifié
 
+- Refactor interne : la journalisation (app.log / auth.log / rotation) est extraite du conteneur applicatif vers un service dédié - comportement strictement identique, les plugins continuent d'utiliser la même API.
 - Refactor interne : le template d'administration (admin.php, 1092 lignes) est découpé de la même façon (sections par onglet, modales, gabarit de champ générique) - HTML servi vérifié identique byte à byte sur l'instance.
 - Refactor interne : le template de la page principale (app.php, 1660 lignes) est découpé en partials réutilisant le mécanisme d'héritage des thèmes (colonnes dossiers/liste/lecture, onglets de réglages individuels, modales) - le HTML servi est strictement identique (vérifié byte à byte sur l'instance) et les thèmes enfants peuvent désormais surcharger un seul bloc au lieu de toute la page.
 
