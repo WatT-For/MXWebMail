@@ -6,6 +6,9 @@ import { formatSize, formatTs, formatAddressList } from '../ui/format.js';
 import { bindAll } from '../ui/bind-all.js';
 import { t } from '../i18n.js';
 import { loadOpenPgp } from '../lazy.js';
+import { sanitizedDoc, scopeStyles } from '../mail/html-sanitizer.js';
+import { normCid, rewriteImageRefs } from '../mail/image-refs.js';
+import { renderSanitizedBody } from '../mail/body-renderer.js';
 
 /**
  * ViewModel : lecture d'un message.
@@ -291,312 +294,30 @@ export class MessageViewVM {
 	}
 
 	/**
-	 * Assainit le HTML d'un mail pour un rendu inline dans #mail-body (pas de
-	 * frame sandboxée) : allowlist stricte de balises et d'attributs - tout ce
-	 * qui n'y figure pas est supprimé (on*, id, srcdoc, autofocus, data-*…).
-	 * Seconde couche : CSP script-src 'self'+nonce bloque toute exécution
-	 * inline survivante. DOMParser n'exécute rien : parsing sûr.
-	 * Approche allowlist portée de SnappyMail cleanHtml().
-	 * Retourne le document (refs images + styles réécrits ensuite).
+	 * Assainit le HTML d'un mail - délègue au module pur mail/html-sanitizer
+	 * (extraction lot 4, O6 ; la méthode est conservée pour les appelants
+	 * et tests existants).
 	 */
 	sanitizedDoc(html) {
-		// <body> > div.mail-body : ses attributs (bgcolor, style, margins…)
-		// restent sur la div, qui sera insérée dans #mail-body.
-		html = html.replace(/<(\/?)body(\s[^>]*)?>/gi, '<$1div class="mail-body"$2>');
-		const doc = new DOMParser().parseFromString(html, 'text/html');
-
-		// Commentaires (dont les conditionnels IE) : inutiles au rendu
-		const it = doc.createNodeIterator(doc, NodeFilter.SHOW_COMMENT);
-		for (let c; (c = it.nextNode());) { c.remove(); }
-
-		// Conteneurs inertes : le contenu est conservé, pas le conteneur
-		for (const el of doc.querySelectorAll('form, button, data')) {
-			el.replaceWith(...el.childNodes);
-		}
-		// xmp : texte brut historique > pre échappé (textContent = pas de HTML)
-		for (const el of doc.querySelectorAll('xmp')) {
-			const pre = doc.createElement('pre');
-			pre.textContent = el.textContent;
-			el.replaceWith(pre);
-		}
-
-		// Balises autorisées. Exclus : script, svg, math, template, iframe et
-		// sous-documents, object, embed, applet, meta, link, base, médias
-		// (video/audio/source/track), champs de formulaire (input/select/
-		// textarea), frame/frameset, plaintext, bgsound, keygen…
-		const allowed = 'a,abbr,acronym,address,article,aside,b,bdi,bdo,big,blockquote,br,'
-			+ 'caption,center,cite,code,col,colgroup,dd,del,details,dfn,dir,div,dl,dt,'
-			+ 'em,figcaption,figure,font,footer,h1,h2,h3,h4,h5,h6,header,hgroup,hr,i,img,'
-			+ 'ins,kbd,li,main,mark,marquee,nav,nobr,ol,p,pre,q,rb,rp,rt,rtc,ruby,s,'
-			+ 'samp,section,small,span,strike,strong,style,sub,summary,sup,table,tbody,'
-			+ 'td,tfoot,th,thead,time,tr,tt,u,ul,var,wbr';
-		// head/body ne sont jamais insérés - seuls leurs descendants sont
-		// nettoyés puis déplacés (sinon l'allowlist tuerait tout le contenu).
-		for (const root of [doc.head, doc.body]) {
-			for (const el of root.querySelectorAll(':not(' + allowed + ')')) {
-				// Balise inconnue ("<style=...>" malformé, <o:p>) ou élément
-				// custom (nom avec tiret : jamais défini dans un document
-				// DOMParser) : conteneur inerte pour le navigateur - on jette
-				// le conteneur, on garde le contenu (sanitisé indépendamment).
-				if (el instanceof HTMLUnknownElement
-					|| (el instanceof HTMLElement && el.localName.includes('-'))) {
-					el.replaceWith(...el.childNodes);
-				} else {
-					el.remove();
-				}
-			}
-		}
-
-		// Attributs autorisés. Exclus notamment : id (DOM clobbering), on*,
-		// srcdoc, autofocus, data-*, formaction, usemap, ping, srcset exotiques.
-		const allowedAttrs = new Set([
-			'abbr','align','alt','background','bgcolor','border','bordercolor',
-			'cellpadding','cellspacing','charset','class','color','cols','colspan',
-			'dir','direction','download','face','frame','headers','height','high',
-			'href','hreflang','hspace','lang','low','name','noshade','optimum',
-			'reversed','rows','rowspan','rules','scope','size','sizes','src',
-			'srcset','start','style','summary','target','title','valign','value',
-			'vspace','width',
-		]);
-		for (const root of [doc.head, doc.body]) {
-			for (const el of root.querySelectorAll('*')) {
-				// Contenu masqué inline = tracker ou leurre (SnappyMail idem)
-				if (el.style && (el.style.display === 'none'
-					|| el.style.visibility === 'hidden')) {
-					el.remove();
-					continue;
-				}
-				for (const attr of [...el.attributes]) {
-					const name = attr.name.toLowerCase();
-					if (!allowedAttrs.has(name)) {
-						el.removeAttribute(attr.name);
-						continue;
-					}
-					const v = attr.value.replace(/[\x00-\x20]+/g, '');
-					if (['href','src','background'].includes(name)
-						&& /^(?:javascript|vbscript|data):/i.test(v)
-						&& !(name === 'src' && /^data:image\//i.test(v))) {
-						el.removeAttribute(attr.name);
-						continue;
-					}
-					if (name === 'style') {
-						// position:fixed/absolute = overlay possible sur l'app
-						if (/fixed|absolute|sticky/i.test(el.style.position)) {
-							el.style.removeProperty('position');
-						}
-						for (const p of ['behavior','-moz-binding']) {
-							el.style.removeProperty(p);
-						}
-						if (/expression\s*\(|(?:javascript|vbscript):/i
-							.test(el.getAttribute('style'))) {
-							el.removeAttribute('style');
-						}
-					}
-				}
-				// class > msg-cls : le <style> du mail ne peut cibler les
-				// classes de l'app, et la sienne ne reçoit pas nos styles.
-				if (el.className && el.className !== 'mail-body') {
-					el.className = el.className.replace(/(^|\s+)(\S)/g, '$1msg-$2');
-				}
-				if (el.tagName === 'A') {
-					const href = el.getAttribute('href');
-					if (href !== null) {
-						if (/^\s*(?:https?:|mailto:|tel:)/i.test(href)) {
-							el.setAttribute('target', '_blank');
-							el.setAttribute('rel', 'noopener noreferrer');
-						} else {
-							el.setAttribute('data-x-href-broken', href);
-							el.removeAttribute('href');
-						}
-					}
-				}
-				// Largeurs fixes attribut > CSS + responsive (newsletters
-				// à layout table débordaient du panneau sinon)
-				if (['IMG','TABLE'].includes(el.tagName)) {
-					for (const key of ['width','height']) {
-						const v = el.getAttribute(key);
-						if (v && !el.style[key]) {
-							el.style[key] = v.includes('%') ? v : v + 'px';
-							el.removeAttribute(key);
-						}
-					}
-					const w = el.style.width;
-					if (100 < parseInt(w, 10) && !el.style.maxWidth) {
-						el.style.maxWidth = w;
-						el.style.width = '100%';
-					}
-				}
-			}
-		}
-		return doc;
+		return sanitizedDoc(html);
 	}
 
-	/**
-	 * Namespacing des <style> du mail : chaque sélecteur est préfixé
-	 * "#mail-body" (et .cls > .msg-cls, en miroir du préfixage d'attributs)
-	 * pour qu'ils ne ciblent que le corps du mail. @media est récursé, les
-	 * autres @règles (@import, @font-face, @keyframes…) sont ignorées.
-	 * parseCSS porté de SnappyMail (textuel - .sheet n'est pas garanti sur
-	 * un document DOMParser). scope = conteneur cible ("#mail-body" pour le
-	 * lecteur, "#eml-preview-body" pour l'aperçu .eml).
-	 */
+	/** Namespacing des <style> du mail - délégation mail/html-sanitizer (O6). */
 	scopeStyles(doc, scope = '#mail-body') {
-		const cleanRules = rules => rules
-			// position:fixed/absolute survivrait au namespace (viewport)
-			.replace(/(^|;)\s*position\s*:\s*(?:fixed|absolute|sticky)[^;{}]*/gi, '$1')
-			.replace(/(^|;)\s*(?:behavior|-moz-binding)\s*:[^;{}]*/gi, '$1')
-			// déclaration contenant un token dangereux > supprimée entièrement
-			.replace(/(^|;)[^;{}]*?(?:expression\s*\(|javascript:|vbscript:)[^;{}]*/gi, '$1');
-		const parse = source => {
-			let out = '';
-			source = source
-				.replace(/\/\*[\s\S]*?\*\//g, '')   // commentaires CSS
-				.replace(/<!--[\s\S]*?-->/g, '')    // commentaires MS Word
-				.replace(/<[\s\S]*/g, '');          // balises dans le CSS
-			const re = /(?:(\s*?@(?:media)[\s\S]*?){([\s\S]*?)}\s*?})|(?:([\s\S]*?){([\s\S]*?)})/gi;
-			let m;
-			while ((m = re.exec(source)) !== null) {
-				const selector = (m[2] === undefined ? m[3] : m[1])
-					.split('\r\n').join('\n').trim()
-					.split(/\s+/g)
-					.map(item => item.replace(/^(:root|html)$/, ''))
-					.join(' ').trim();
-				if (selector.includes('@media')) {
-					out += selector + '{' + parse(m[2] + '\n}') + '}';
-				} else if (selector && !selector.includes('@')) {
-					const rules = cleanRules(m[4]);
-					if (rules.trim()) {
-						out += selector.split(',').map(s =>
-							(scope + ' ' + s.trim().replace(/\.([\w-]+)/g, '.msg-$1'))
-								.replace(/\sbody/gi, '')
-						).join(',') + '{' + rules + '}';
-					}
-				}
-			}
-			return out;
-		};
-		for (const el of doc.querySelectorAll('style')) {
-			const css = parse(el.textContent);
-			if (css.trim()) { el.textContent = css; } else { el.remove(); }
-		}
+		return scopeStyles(doc, scope);
 	}
 
-	/** Normalise un Content-ID ("<a@b>", "a%40b") pour la correspondance cid:. */
+	/** Normalise un Content-ID - délégation mail/image-refs (O6). */
 	normCid(cid) {
-		let v = String(cid).trim();
-		try { v = decodeURIComponent(v); } catch { /* encodage malformé */ }
-		return v.replace(/^<|>$/g, '').toLowerCase();
+		return normCid(cid);
 	}
 
 	/**
-	 * Réécrit les références d'images du corps sanitisé vers les endpoints
-	 * authentifiés : cid: > /api/messages/{uid}/attachment/{mimeIndex},
-	 * https: > /api/proxy (ou neutralisées si images distantes bloquées).
-	 * Content-Location d'une PJ > attachment direct (aucun fetch externe).
-	 *
-	 * Opère sur le DOM, jamais par regex sur du HTML sérialisé - une regex
-	 * pourrait matcher *dans* une valeur d'attribut (alt="logo src=cid:x").
-	 * Couvre src, srcset, background, url() dans style et dans <style>.
+	 * Réécrit les références d'images - délégation mail/image-refs (O6).
+	 * Retourne le nombre de refs distantes neutralisées.
 	 */
 	rewriteImageRefs(doc, data, showImages, urlFor = null) {
-		const cidMap = new Map(), locMap = new Map();
-		for (const a of data.attachments || []) {
-			if (!a.mimeIndex && !urlFor) { continue; }
-			const url = urlFor ? urlFor(a)
-				: `${base()}/api/messages/${data.uid}/attachment/` +
-					`${encodeURIComponent(a.mimeIndex)}` +
-					`?folder=${encodeURIComponent(data.folder)}&download=0`;
-			if (a.cid) { cidMap.set(this.normCid(a.cid), url); }
-			if (a.location) { locMap.set(String(a.location).trim(), url); }
-		}
-		const px = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
-		const missing = new Set();
-		let blocked = 0; // refs distantes neutralisées (bandeau "Afficher")
-		// null > référence à supprimer (distante bloquée, relative, exotique)
-		const resolve = v => {
-			v = String(v).trim();
-			if (/^cid:/i.test(v)) {
-				const cid = this.normCid(v.slice(4));
-				const u = cidMap.get(cid);
-				if (u) { return u; }
-				missing.add(cid);
-				return px; // cid sans PJ : pixel transparent (pas d'image cassée)
-			}
-			if (/^data:image\//i.test(v)) { return v; }
-			if (v.startsWith('//')) { v = 'https:' + v; } // URL protocole-relative
-			if (/^https?:/i.test(v)) {
-				const loc = locMap.get(v);
-				if (loc) { return loc; }
-				if (showImages) {
-					return `${base()}/api/proxy?url=${encodeURIComponent(v)}`;
-				}
-				blocked++;
-				return null;
-			}
-			return null;
-		};
-		const cssUrl = (m, q, u) => {
-			const r = resolve(u);
-			if (r === u.trim()) { return m; } // inchangé (data:) : ne pas toucher
-			return r === null ? 'none' : `url("${r}")`;
-		};
-		for (const el of doc.querySelectorAll('[src], [background], [srcset], [style]')) {
-			for (const name of ['src', 'background']) {
-				const v = el.getAttribute(name);
-				if (v === null || !v.trim()) { continue; }
-				const r = resolve(v);
-				if (r === null) {
-					el.removeAttribute(name);
-					// mémorise l'URL distante bloquée (debug / "Afficher les images")
-					if (/^(?:https?:)?\/\//i.test(v.trim())) {
-						el.setAttribute('data-src-blocked', v);
-					}
-				} else {
-					el.setAttribute(name, r);
-				}
-			}
-			const ss = el.getAttribute('srcset');
-			if (ss !== null) {
-				// Entrées "url [descripteur]" séparées par des virgules. Une URI
-				// data: en contient une (mediatype,payload) : si le fragment
-				// commence par data: sans virgule, la virgule suivante appartient
-				// à l'URI > on recolle avant de traiter l'entrée.
-				const chunks = [];
-				let pending = '';
-				for (const piece of ss.split(',')) {
-					pending = pending ? pending + ',' + piece : piece;
-					if (/^\s*data:/i.test(pending) && !pending.includes(',')) {
-						continue;
-					}
-					chunks.push(pending);
-					pending = '';
-				}
-				if (pending) { chunks.push(pending); }
-				const entries = chunks.map(e => {
-					e = e.trim();
-					const i = e.search(/\s/);
-					const url = i < 0 ? e : e.slice(0, i);
-					const r = resolve(url);
-					return r === null ? '' : (i < 0 ? r : r + e.slice(i));
-				}).filter(Boolean).join(', ');
-				if (entries) { el.setAttribute('srcset', entries); }
-				else { el.removeAttribute('srcset'); }
-			}
-			const st = el.getAttribute('style');
-			if (st !== null && /url\(/i.test(st)) {
-				el.setAttribute('style',
-					st.replace(/url\(\s*(["']?)([^"')\s]+)\1\s*\)/gi, cssUrl));
-			}
-		}
-		for (const el of doc.querySelectorAll('style')) {
-			el.textContent = el.textContent
-				.replace(/url\(\s*(["']?)([^"')\s]+)\1\s*\)/gi, cssUrl);
-		}
-		if (missing.size) {
-			console.warn('[mxwm] cid: no matching attachment:',
-				[...missing], '- available cids:', [...cidMap.keys()]);
-		}
-		return blocked;
+		return rewriteImageRefs(doc, data, showImages, urlFor);
 	}
 
 	/** Rendu du corps HTML inline dans #mail-body (div sanitisée, pas d'iframe).
@@ -604,19 +325,7 @@ export class MessageViewVM {
 	renderBody(data, showImages = true) {
 		const box = document.getElementById('mail-body');
 		if (!box) { return 0; }
-		if (data.bodyHtml) {
-			const doc = this.sanitizedDoc(data.bodyHtml);
-			const blocked = this.rewriteImageRefs(doc, data, showImages);
-			this.scopeStyles(doc);
-			// <style> du head en premier, puis le contenu (div.mail-body incluse)
-			box.replaceChildren(...doc.head.childNodes, ...doc.body.childNodes);
-			return blocked;
-		}
-		const pre = document.createElement('pre');
-		pre.style.cssText = 'font:14px/1.5 system-ui,sans-serif;white-space:pre-wrap;margin:0';
-		pre.textContent = data.bodyPlain || '';
-		box.replaceChildren(pre);
-		return 0;
+		return renderSanitizedBody(box, data, { scope: '#mail-body', showImages });
 	}
 
 	/** Types servis en aperçu inline : bitmap uniquement (pas de svg/html -
@@ -720,20 +429,12 @@ export class MessageViewVM {
 	async renderEmlBody(data) {
 		const box = document.getElementById('eml-preview-body');
 		if (!box) { return; }
-		if (data.bodyHtml) {
-			const doc = this.sanitizedDoc(data.bodyHtml);
-			// view_images identique : le from du .eml sert au mode "match".
-			this.rewriteImageRefs(doc, { attachments: data.attachments || [] },
-				await this.allowRemoteImages({ from: data.from }),
-				a => this.emlPartUrl(a.n, 0));
-			this.scopeStyles(doc, '#eml-preview-body');
-			box.replaceChildren(...doc.head.childNodes, ...doc.body.childNodes);
-			return;
-		}
-		const pre = document.createElement('pre');
-		pre.style.cssText = 'font:14px/1.5 system-ui,sans-serif;white-space:pre-wrap;margin:0';
-		pre.textContent = data.bodyPlain || '';
-		box.replaceChildren(pre);
+		// view_images identique : le from du .eml sert au mode "match".
+		renderSanitizedBody(box, { attachments: data.attachments || [], bodyHtml: data.bodyHtml, bodyPlain: data.bodyPlain }, {
+			scope: '#eml-preview-body',
+			showImages: await this.allowRemoteImages({ from: data.from }),
+			urlFor: a => this.emlPartUrl(a.n, 0),
+		});
 	}
 
 	/** Aperçu d'une pièce jointe iCalendar (plugin ics-viewer). */
