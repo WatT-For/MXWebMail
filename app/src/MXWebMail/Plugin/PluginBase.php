@@ -103,9 +103,11 @@ abstract class PluginBase
 	}
 
 	// ─── Réglages utilisateur du plugin ───
-	// Convention "plugin.<name>.<key>" pour les nouvelles clés - les clés
-	// historiques (plugin.2fa.*, plugin.carddav.*, plugin.mailbox_detect.*)
-	// gardent leur forme : les renommer orphelinerait les données stockées.
+	// Convention unique "plugin.<name>.<key>" : les clés historiques
+	// (plugin.2fa.*, plugin.carddav.*, plugin.wkd.*, plugin.mailbox_detect.*)
+	// ont été renommées par les migrations.php de leurs plugins (lot 3, D4).
+	// Tout accès passe par userSetting()/userSettingSet() - jamais
+	// settings()->get/set direct avec une clé plugin.* préfixée à la main.
 
 	protected function userSetting(int $userId, string $key, mixed $default = null): mixed
 	{

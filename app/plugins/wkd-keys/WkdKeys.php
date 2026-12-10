@@ -51,8 +51,7 @@ final class WkdKeys extends PluginBase
 		}
 		// 1. Magasin Autocrypt récolté (message.view) - gratuit, aucun réseau.
 		$uid = (int) ($user['id'] ?? $this->app->sessionUserId());
-		$stored = $this->app->settings()->get(
-			$uid, 'plugin.wkd.ac.' . $email, null);
+		$stored = $this->userSetting($uid, 'ac.' . $email);
 		if (is_string($stored) && $stored !== '') {
 			return ['found' => true, 'armored' => $stored, 'source' => 'autocrypt'];
 		}
@@ -118,9 +117,9 @@ final class WkdKeys extends PluginBase
 			if ($bin === false || strlen($bin) > 200 * 1024) {
 				return;
 			}
-			$this->app->settings()->set(
+			$this->userSettingSet(
 				$this->app->sessionUserId(),
-				'plugin.wkd.ac.' . $addr, self::armor($bin));
+				'ac.' . $addr, self::armor($bin));
 		} catch (\Throwable) { /* header exotique : silencieux */ }
 	}
 

@@ -22,9 +22,9 @@ use MXWebMailLib\TOTP;
  */
 final class TwoFactorAuth extends PluginBase
 {
-	private const KEY_ACTIVE   = 'plugin.2fa.secret';
-	private const KEY_PENDING  = 'plugin.2fa.pending';
-	private const KEY_RECOVERY = 'plugin.2fa.recovery';
+	private const KEY_ACTIVE   = 'secret';
+	private const KEY_PENDING  = 'pending';
+	private const KEY_RECOVERY = 'recovery';
 
 	public function register(HookRegistry $hooks): void
 	{
@@ -70,9 +70,9 @@ final class TwoFactorAuth extends PluginBase
 
 	public function apiStatus(Request $request, ?array $user): array
 	{
-		$recovery = $this->app->settings()->get((int) $user['id'], self::KEY_RECOVERY);
+		$recovery = $this->userSetting((int) $user['id'], self::KEY_RECOVERY);
 		return [
-			'enabled' => (bool) $this->app->settings()->get((int) $user['id'], self::KEY_ACTIVE),
+			'enabled' => (bool) $this->userSetting((int) $user['id'], self::KEY_ACTIVE),
 			'recovery' => is_array($recovery) ? count($recovery) : 0,
 		];
 	}
@@ -81,7 +81,7 @@ final class TwoFactorAuth extends PluginBase
 	public function apiSetup(Request $request, ?array $user): array
 	{
 		$secret = TOTP::CreateSecret();
-		$this->app->settings()->set((int) $user['id'], self::KEY_PENDING,
+		$this->userSettingSet((int) $user['id'], self::KEY_PENDING,
 			$this->encSecret($secret));
 		return $this->provisionPayload($secret, (string) ($user['username'] ?? 'user'));
 	}
@@ -97,12 +97,12 @@ final class TwoFactorAuth extends PluginBase
 		if (!TOTP::Verify($pending, $code)) {
 			throw new \RuntimeException($this->t('plugin.two-factor-auth.code_invalid'), 400);
 		}
-		$this->app->settings()->set((int) $user['id'], self::KEY_ACTIVE,
+		$this->userSettingSet((int) $user['id'], self::KEY_ACTIVE,
 			$this->encSecret($pending));
-		$this->app->settings()->set((int) $user['id'], self::KEY_PENDING, null);
+		$this->userSettingSet((int) $user['id'], self::KEY_PENDING, null);
 		// Codes de secours affichés une seule fois - seuls les hash persistent.
 		$recovery = self::recoveryGenerate();
-		$this->app->settings()->set((int) $user['id'], self::KEY_RECOVERY,
+		$this->userSettingSet((int) $user['id'], self::KEY_RECOVERY,
 			array_map(static fn(string $c) => hash('sha256', $c), $recovery));
 		return ['enabled' => true, 'recovery' => $recovery];
 	}
@@ -114,19 +114,19 @@ final class TwoFactorAuth extends PluginBase
 		if ($secret && !TOTP::Verify($secret, $code)) {
 			throw new \RuntimeException($this->t('plugin.two-factor-auth.code_invalid_disable'), 400);
 		}
-		$this->app->settings()->set((int) $user['id'], self::KEY_ACTIVE, null);
-		$this->app->settings()->set((int) $user['id'], self::KEY_RECOVERY, null);
+		$this->userSettingSet((int) $user['id'], self::KEY_ACTIVE, null);
+		$this->userSettingSet((int) $user['id'], self::KEY_RECOVERY, null);
 		return ['enabled' => false];
 	}
 
 	/** Régénère les codes de secours (2FA active exigée). */
 	public function apiRecovery(Request $request, ?array $user): array
 	{
-		if (!$this->app->settings()->get((int) $user['id'], self::KEY_ACTIVE)) {
+		if (!$this->userSetting((int) $user['id'], self::KEY_ACTIVE)) {
 			throw new \RuntimeException($this->t('plugin.two-factor-auth.no_pending'), 400);
 		}
 		$recovery = self::recoveryGenerate();
-		$this->app->settings()->set((int) $user['id'], self::KEY_RECOVERY,
+		$this->userSettingSet((int) $user['id'], self::KEY_RECOVERY,
 			array_map(static fn(string $c) => hash('sha256', $c), $recovery));
 		return ['recovery' => $recovery];
 	}
@@ -140,7 +140,7 @@ final class TwoFactorAuth extends PluginBase
 	 */
 	private function secret(int $userId, string $key): ?string
 	{
-		$stored = $this->app->settings()->get($userId, $key);
+		$stored = $this->userSetting($userId, $key);
 		if (!is_string($stored) || $stored === '') {
 			return null;
 		}
@@ -167,7 +167,7 @@ final class TwoFactorAuth extends PluginBase
 	/** Consomme un code de secours valide (retrait + persistance). */
 	private function consumeRecovery(int $userId, string $code): bool
 	{
-		$hashes = $this->app->settings()->get($userId, self::KEY_RECOVERY);
+		$hashes = $this->userSetting($userId, self::KEY_RECOVERY);
 		if (!is_array($hashes) || !$hashes) {
 			return false;
 		}
@@ -177,7 +177,7 @@ final class TwoFactorAuth extends PluginBase
 			return false;
 		}
 		unset($hashes[$key]);
-		$this->app->settings()->set($userId, self::KEY_RECOVERY, array_values($hashes));
+		$this->userSettingSet($userId, self::KEY_RECOVERY, array_values($hashes));
 		return true;
 	}
 

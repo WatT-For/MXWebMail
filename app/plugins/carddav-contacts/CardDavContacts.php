@@ -16,10 +16,10 @@ use MXWebMailLib\DAV\Client as DavClient;
  */
 final class CardDavContacts extends PluginBase
 {
-	private const K_URL  = 'plugin.carddav.url';
-	private const K_USER = 'plugin.carddav.user';
-	private const K_PASS = 'plugin.carddav.pass';
-	private const K_SYNC = 'plugin.carddav.last_sync';
+	private const K_URL  = 'url';
+	private const K_USER = 'user';
+	private const K_PASS = 'pass';
+	private const K_SYNC = 'last_sync';
 	private const SOURCE = 'carddav';
 
 	public function register(HookRegistry $hooks): void
@@ -35,19 +35,17 @@ final class CardDavContacts extends PluginBase
 	public function apiConfig(Request $request, ?array $user): array
 	{
 		$uid = (int) $user['id'];
-		$s = $this->app->settings();
 		return [
-			'url'      => (string) $s->get($uid, self::K_URL),
-			'user'     => (string) $s->get($uid, self::K_USER),
-			'hasPass'  => $s->get($uid, self::K_PASS) !== null,
-			'lastSync' => (int) ($s->get($uid, self::K_SYNC) ?? 0),
+			'url'      => (string) $this->userSetting($uid, self::K_URL),
+			'user'     => (string) $this->userSetting($uid, self::K_USER),
+			'hasPass'  => $this->userSetting($uid, self::K_PASS) !== null,
+			'lastSync' => (int) ($this->userSetting($uid, self::K_SYNC) ?? 0),
 		];
 	}
 
 	public function apiSave(Request $request, ?array $user): array
 	{
 		$uid = (int) $user['id'];
-		$s = $this->app->settings();
 		$url = trim((string) $request->input('url', ''));
 		$login = trim((string) $request->input('user', ''));
 		$pass = (string) $request->input('password', '');
@@ -58,14 +56,14 @@ final class CardDavContacts extends PluginBase
 			$this->assertDavUrl($url);
 		}
 
-		$s->set($uid, self::K_URL, $url !== '' ? $url : null);
-		$s->set($uid, self::K_USER, $login !== '' ? $login : null);
+		$this->userSettingSet($uid, self::K_URL, $url !== '' ? $url : null);
+		$this->userSettingSet($uid, self::K_USER, $login !== '' ? $login : null);
 		// Effacement explicite via password_reset ; vide = conserver -
 		// pas de mot sentinelle ("reset" serait un mot de passe valide).
 		if ($request->input('password_reset')) {
-			$s->set($uid, self::K_PASS, null);
+			$this->userSettingSet($uid, self::K_PASS, null);
 		} elseif ($pass !== '') {
-			$s->set($uid, self::K_PASS,
+			$this->userSettingSet($uid, self::K_PASS,
 				CredentialCrypt::encrypt($pass, $this->app->storageDir()));
 		}
 		return ['ok' => true];
@@ -97,7 +95,7 @@ final class CardDavContacts extends PluginBase
 		}
 
 		$n = $this->app->contacts()->syncFrom($uid, self::SOURCE, $items);
-		$this->app->settings()->set($uid, self::K_SYNC, (string) time());
+		$this->userSettingSet($uid, self::K_SYNC, (string) time());
 		return ['synced' => $n];
 	}
 
@@ -106,10 +104,9 @@ final class CardDavContacts extends PluginBase
 	/** @return array{0:DavClient,1:string} client + chemin du carnet */
 	private function connect(int $userId): array
 	{
-		$s = $this->app->settings();
-		$url = (string) $s->get($userId, self::K_URL);
-		$login = (string) $s->get($userId, self::K_USER);
-		$encPass = $s->get($userId, self::K_PASS);
+		$url = (string) $this->userSetting($userId, self::K_URL);
+		$login = (string) $this->userSetting($userId, self::K_USER);
+		$encPass = $this->userSetting($userId, self::K_PASS);
 		if ($url === '' || $encPass === null) {
 			throw new \RuntimeException($this->t('plugin.carddav-contacts.not_configured'), 400);
 		}

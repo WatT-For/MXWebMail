@@ -11,12 +11,12 @@ use MXWebMail\Plugin\PluginBase;
  * La détection par métadonnées SPECIAL-USE et par noms usuels est déjà
  * faite par MailService::specialFolder() - ce plugin ajoute la création
  * automatique des dossiers manquants (autocreate_system_folders),
- * une fois par utilisateur (flag user_settings "plugin.mailbox_detect.done").
+ * une fois par utilisateur (flag user_settings "plugin.mailbox-detect.done").
  * Portage du plugin legacy mailbox-detect.
  */
 final class MailboxDetect extends PluginBase
 {
-	private const FLAG = 'plugin.mailbox_detect.done';
+	private const FLAG = 'done';
 
 	public function register(HookRegistry $hooks): void
 	{
@@ -25,12 +25,12 @@ final class MailboxDetect extends PluginBase
 				return $data;
 			}
 			$userId = (int) $user['id'];
-			if ($this->app->settings()->get($userId, self::FLAG)) {
+			if ($this->userSetting($userId, self::FLAG)) {
 				return $data;
 			}
 			try {
 				$this->autocreate();
-				$this->app->settings()->set($userId, self::FLAG, 1);
+				$this->userSettingSet($userId, self::FLAG, 1);
 			} catch (\Throwable $e) {
 				// IMAP indisponible : on réessaiera au prochain appdata
 				$this->app->log('warning', 'mailbox-detect: ' . $e->getMessage());
