@@ -36,4 +36,15 @@ final class Dsn
 			. ($dbname !== '' ? ';dbname=' . $dbname : '')
 			. ';charset=utf8mb4';
 	}
+
+	/**
+	 * Host DB acceptable : non vide, uniquement lettres/chiffres/point/tiret/
+	 * deux-points/crochets (IPv4, IPv6 [::1], FQDN) - partagé par l'installeur
+	 * et les réglages admin. Le "+" de la regex rend le test de chaîne vide
+	 * redondant mais explicite.
+	 */
+	public static function validHost(string $host): bool
+	{
+		return $host !== '' && preg_match('/^[A-Za-z0-9.\-:\[\]]+$/', $host) === 1;
+	}
 }

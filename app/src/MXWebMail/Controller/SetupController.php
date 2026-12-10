@@ -255,11 +255,6 @@ final class SetupController
 		return is_scalar($val) ? (string) $val : $d;
 	}
 
-	private function validDbHost(string $host): bool
-	{
-		return $host !== '' && preg_match('/^[A-Za-z0-9.\-:\[\]]+$/', $host) === 1;
-	}
-
 	// ini en Mio ; illimité (post_max_size=0/-1) ou illisible > -1 (ignoré) ;
 	// upload_max_filesize ≤ 0 = uploads impossibles > 0 (le champ planchera à 1)
 	private function iniToMb(string $key): int
@@ -499,7 +494,7 @@ JS
 		} elseif ($step === 3 && $this->post('db_driver') === 'mysql') {
 			// Test de connexion seule - CREATE DATABASE uniquement à l'installation
 			$host = $this->post('db_host', $this->exDb['host']);
-			if (!$this->validDbHost($host)) {
+			if (!\MXWebMail\Config\Dsn::validHost($host)) {
 				$e[] = $this->t('errors.invalid_value', ['key' => 'db_host']);
 			} else {
 				try {
@@ -577,7 +572,7 @@ JS
 			$host = (string) ($d['db_host'] ?? $this->exDb['host']);
 			$port = (int) ($d['db_port'] ?? $this->exDb['port']);
 			$dbname = preg_replace('/[^a-zA-Z0-9_]/', '', $d['db_name'] ?? $this->exDb['name']);
-			if (!$this->validDbHost($host)) {
+			if (!\MXWebMail\Config\Dsn::validHost($host)) {
 				$errors[] = $this->t('errors.invalid_value', ['key' => 'db_host']);
 			} else {
 				try {

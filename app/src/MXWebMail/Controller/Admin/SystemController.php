@@ -17,11 +17,15 @@ final class SystemController extends BaseController
 	/**
 	 * Données initiales du panneau en une seule requête : évite la rafale
 	 * d'appels sérialisés (verrou de session FPM, serveur dev mono-thread).
+	 * aboutData(false) : la répartition storage/ (scan récursif croissant
+	 * avec les caches) n'est plus calculée ici - elle est chargée à la
+	 * demande via GET /api/admin/about à l'ouverture de l'onglet.
 	 */
 	public function bootstrap(Request $request): JsonResponse
 	{
 		$this->requireAdmin();
-		return JsonResponse::ok([
+		$t0 = microtime(true);
+		$out = [
 			'settings' => $this->settingsData(),
 			'domains'  => $this->app->domains()->all(),
 			'users'    => $this->app->users()->all(),
@@ -30,11 +34,16 @@ final class SystemController extends BaseController
 				'default' => $this->app->themes()->defaultTheme(),
 				'items'   => $this->app->themes()->details(),
 			],
-			'about'    => $this->aboutData(),
+			'about'    => $this->aboutData(false),
 			'update'   => $this->app->updater()->status(),
 			// Blocs UI déclarés par les plugins activés (hook admin.mounts)
 			'adminMounts' => $this->app->hooks()->collect('admin.mounts'),
-		]);
+		];
+		if ($this->app->config()->get('debug')) {
+			$this->app->log('debug', sprintf(
+				'admin bootstrap : %.1f ms', (microtime(true) - $t0) * 1000));
+		}
+		return JsonResponse::ok($out);
 	}
 
 	public function testConnexion(Request $request): JsonResponse
@@ -348,7 +357,7 @@ final class SystemController extends BaseController
 			return ['db_dsn' => 'sqlite', 'db_user' => '', 'db_pass' => ''];
 		}
 		$host = trim((string) ($input['db_host'] ?? 'localhost'));
-		if (!preg_match('/^[A-Za-z0-9.\-:\[\]]+$/', $host)) {
+		if (!\MXWebMail\Config\Dsn::validHost($host)) {
 			throw new UserFacingException($this->t('errors.invalid_value', ['key' => 'db_host']), 400, jsonCode: 'validation');
 		}
 		$port = (int) ($input['db_port'] ?? 3306);
@@ -623,7 +632,12 @@ final class SystemController extends BaseController
 		];
 	}
 
-	private function aboutData(): array
+	/**
+	 * $withStorage false : 'storage' vide et aucun scan disque - le bootstrap
+	 * reste borné quel que soit le volume des caches ; la répartition réelle
+	 * n'est calculée que pour GET /api/admin/about (ouverture de l'onglet).
+	 */
+	private function aboutData(bool $withStorage = true): array
 	{
 		$extensions = [];
 		foreach (['pdo','pdo_sqlite','pdo_mysql','sodium','intl','mbstring','openssl',
@@ -665,23 +679,22 @@ final class SystemController extends BaseController
 				'install' => $this->app->installDir(),
 				'storage' => $this->app->storageDir(),
 			],
-			'storage' => $this->storageBreakdown(),
+			'storage' => $withStorage ? $this->storageBreakdown() : [],
 			'extensions' => $extensions,
 		];
 	}
 
-	/** Taille récursive par sous-dossier de storage/ (octets), tri décroissant. */
+	/**
+	 * Taille récursive par sous-dossier de storage/ (octets), tri décroissant.
+	 * Files::dirSize ne compte que les fichiers : les tailles propres des
+	 * entrées répertoires, additionnées avant sur certains OS, ne sont plus
+	 * incluses - métrique exacte et portable, écart négligeable (qques Ko).
+	 */
 	private function storageBreakdown(): array
 	{
 		$out = [];
 		foreach (glob($this->app->storageDir() . '/*', GLOB_ONLYDIR) ?: [] as $dir) {
-			$size = 0;
-			foreach (new \RecursiveIteratorIterator(
-					new \RecursiveDirectoryIterator($dir,
-						\FilesystemIterator::SKIP_DOTS)) as $f) {
-				$size += $f->getSize();
-			}
-			$out[] = ['name' => basename($dir), 'bytes' => $size];
+			$out[] = ['name' => basename($dir), 'bytes' => Files::dirSize($dir)];
 		}
 		usort($out, fn($a, $b) => $b['bytes'] <=> $a['bytes']);
 		return $out;

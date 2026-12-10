@@ -329,15 +329,27 @@ final class MailService
 	 */
 	public function searchAllFolders(string $search, int $offset, int $limit): array
 	{
+		// Mesure pour la décision d'optimisation de la recherche globale
+		// (audit PERF1) : inerte en production, une ligne de synthèse par
+		// appel seulement si config.debug - ni tri ni détail par dossier.
+		$debug = (bool) $this->app->config()->get('debug');
+		$t0 = microtime(true);
 		$folders = array_values(array_filter($this->folders(),
 			fn($f) => !empty($f['isSelectable']) && !empty($f['isSubscribed'])));
 		$truncated = count($folders) > 50;
 		$all = [];
+		$scanned = 0;
+		$failed = 0;
+		$imapMs = 0.0;
 		foreach (array_slice($folders, 0, 50) as $f) {
 			$params = $this->listParams($f['fullName'], 0, 50, $search, 'REVERSE DATE');
+			$tf = microtime(true);
 			try {
 				$collection = $this->client()->MessageList($params);
+				$imapMs += (microtime(true) - $tf) * 1000;
+				$scanned++;
 			} catch (\Throwable) {
+				$failed++;
 				continue; // dossier en échec : les autres restent servis
 			}
 			foreach ($collection as $msg) {
@@ -347,6 +359,14 @@ final class MailService
 		}
 		usort($all, fn($a, $b) => ($b['date'] ?? 0) <=> ($a['date'] ?? 0));
 		$truncated = $truncated || count($all) > $offset + $limit;
+		if ($debug) {
+			$this->app->log('debug', sprintf(
+				'searchAllFolders "%s" : %d dossiers (%d en échec), %.1f ms dont %.1f ms IMAP',
+				// CR/LF neutralisés : la recherche est une entrée utilisateur,
+				// elle ne doit pas pouvoir forger de fausses lignes de log.
+				str_replace(["\r", "\n"], '', $search), $scanned, $failed,
+				(microtime(true) - $t0) * 1000, $imapMs));
+		}
 		return [
 			'total' => count($all),
 			'folder' => '*',

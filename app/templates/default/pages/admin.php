@@ -802,7 +802,10 @@ require $partial('_head');
 		<div class="col-12 col-xl-6">
 		<div class="card h-100"><div class="card-body">
 			<h6 class="card-title mb-3"><i class="fa-solid fa-hard-drive me-1"></i><?= $t('admin.about.storage_usage') ?></h6>
-			<table class="table table-sm table-borderless mb-0">
+			<div class="text-muted small" data-bind="visible: $root.aboutLoading()">
+				<span class="spinner-border spinner-border-sm me-1" role="status"></span><?= $t('common.loading') ?>
+			</div>
+			<table class="table table-sm table-borderless mb-0" data-bind="visible: !$root.aboutLoading()">
 				<thead><tr><th class="text-muted fw-normal"><?= $t('admin.about.dir') ?></th>
 					<th class="text-muted fw-normal text-end"><?= $t('admin.about.size') ?></th></tr></thead>
 				<tbody data-bind="foreach: storage">

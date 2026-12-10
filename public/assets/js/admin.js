@@ -76,6 +76,9 @@ class AdminVM {
 		this.themeDefault = ko.observable('default');
 		this.settings = ko.observable(null);
 		this.about = ko.observable(null);
+		// Répartition storage/ chargée à la demande (scan disque potentiellement
+		// coûteux sorti du bootstrap) : busy guard + état du spinner de la carte.
+		this.aboutLoading = ko.observable(false);
 		this.updateInfo = ko.observable(null);   // statut local (bootstrap)
 		this.updateResult = ko.observable(null); // résultat du dernier check
 		this.updateBusy = ko.observable('');     // 'check' | 'download' | 'apply' | ''
@@ -120,6 +123,9 @@ class AdminVM {
 		this.syncFromHash();
 		// Catalogue plugins chargé à la première ouverture de l'onglet Extensions
 		this.tab.subscribe(v => { if (v === 'plugins') { this.ensurePluginsCatalog(); } });
+		// Répartition disque rechargée à chaque ouverture de l'onglet À propos :
+		// la métrique reste fraîche, le scan n'a lieu que sur demande explicite.
+		this.tab.subscribe(v => { if (v === 'about') { this.loadAbout(); } });
 		// Rechargement piloté par l'observable (écritures programmatiques
 		// incluses) plutôt que par l'évènement DOM du <select>.
 		this.logFile.subscribe(() => { this.loadLogs(); });
@@ -138,6 +144,7 @@ class AdminVM {
 		this.users(b.users || []);
 		this.plugins((b.plugins || []).map(this.mapPlugin));
 		if (this.tab() === 'plugins') { this.ensurePluginsCatalog(); }
+		if (this.tab() === 'about') { this.loadAbout(); }
 		this.adminMounts(b.adminMounts || []);
 		// Les sous-onglets de plugins n'étaient pas connus au syncFromHash()
 		// du constructeur - re-sync pour les deep-links (#/security/2fa…).
@@ -813,6 +820,19 @@ class AdminVM {
 	}
 	// Chargement paresseux à la première ouverture de l'onglet Extensions -
 	// le cache release est partagé avec le check cœur (gratuit si récent).
+	// Données complètes de l'onglet À propos (incl. la répartition storage/
+	// absente du bootstrap) - rechargées à chaque activation de l'onglet,
+	// une erreur est retentée à l'ouverture suivante (pas de verrou d'échec).
+	async loadAbout() {
+		if (this.aboutLoading()) { return; }
+		this.aboutLoading(true);
+		try {
+			this.about(await api.get('/admin/about'));
+		} catch (e) {
+			this.error(e.message);
+		}
+		finally { this.aboutLoading(false); }
+	}
 	async ensurePluginsCatalog() {
 		if (this.catalogLoaded() || this.catalogBusy()) { return; }
 		this.catalogLoaded(true); this.catalogBusy(true);
