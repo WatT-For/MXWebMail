@@ -200,11 +200,11 @@ final class ApiController extends Api\BaseController
 			$body = @file_get_contents($url, false, $ctx, 0, 2 * 1024 * 1024);
 			$status = 0;
 			$location = null;
-			foreach ($http_response_header ?? [] as $i => $h) {
-				if ($i === 0 && preg_match('#^HTTP/\S+\s+(\d{3})#', $h, $m)) {
+			foreach ($http_response_header ?? [] as $i => $hline) {
+				if ($i === 0 && preg_match('#^HTTP/\S+\s+(\d{3})#', $hline, $m)) {
 					$status = (int) $m[1];
-				} elseif (stripos($h, 'Location:') === 0) {
-					$location = trim(substr($h, 9));
+				} elseif (stripos($hline, 'Location:') === 0) {
+					$location = trim(substr($hline, 9));
 				}
 			}
 			if ($status >= 300 && $status < 400 && $location && $hop < 3) {

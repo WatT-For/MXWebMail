@@ -52,6 +52,7 @@ final class App
 	private ?\MXWebMail\Service\DomainDetector $domainDetector = null;
 	private ?\MXWebMail\Service\Logger $logger = null;
 	private ?\MXWebMail\Service\UserSettings $userSettingsSvc = null;
+	private ?\MXWebMail\Service\OutboundHttp $outboundHttp = null;
 
 	public function __construct(?string $rootDir = null, ?string $installDir = null)
 	{
@@ -627,6 +628,17 @@ final class App
 	 * durcissements - un appelant peut donc poser verify_peer=false
 	 * explicitement (sonde auto-signée). $type = transport de factory().
 	 */
+	/**
+	 * Client HTTP sortant avec revalidation SSRF à chaque redirection
+	 * (lot 5, D2) - politique par appel, voir Service\OutboundHttp::fetch.
+	 */
+	public function outboundHttp(): \MXWebMail\Service\OutboundHttp
+	{
+		return $this->outboundHttp ??= new \MXWebMail\Service\OutboundHttp(
+			fn(string $host): ?string => $this->publicHostBlockReason($host),
+			fn(string $type, array $opts): \MXWebMailLib\HTTP\Request => $this->newHttpRequest($opts, $type));
+	}
+
 	public function newHttpRequest(array $opts = [], string $type = 'curl'): \MXWebMailLib\HTTP\Request
 	{
 		$http = \MXWebMailLib\HTTP\Request::factory($type);

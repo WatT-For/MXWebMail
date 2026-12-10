@@ -344,55 +344,41 @@ final class MessagesController extends BaseController
 			throw new UserFacingException($this->t('errors.unsubscribe_none'), 400, jsonCode: 'unavailable');
 		}
 		if (!empty($u['post']) && $u['url']) {
-			$url = $u['url'];
-			$method = 'POST';
-			for ($hop = 0; $hop <= 3; $hop++) {
-				if ($this->proxyUrlError($url, [])) {
-					throw new UserFacingException($this->t('errors.host_blocked'), 403, jsonCode: 'ssrf');
-				}
-				// Transports en cascade : cURL puis socket natif (indépendant
-				// de allow_url_fopen et capable de résoudre les CA via l'OS
-				// quand curl n'a pas de bundle - et réciproquement).
-				$res = null; $err = '';
-				foreach (['curl', 'socket'] as $type) {
-					try {
-						$http = $this->app->newHttpRequest(
-							['timeout' => 8, 'user_agent' => 'MXWebMail-Unsubscribe'], $type);
-						// GET : body null (doRequest l'ajouterait à l'URL).
-						$res = $http->doRequest($method, $url,
-							'POST' === $method ? 'List-Unsubscribe=One-Click' : null,
-							'POST' === $method ? ['Content-Type: application/x-www-form-urlencoded'] : []);
-						break;
-					} catch (\Throwable $e) {
-						$err .= ($err !== '' ? ' | ' : '') . "[{$type}] " . $e->getMessage();
-					}
-				}
-				if (!$res) {
-					$this->app->log('warning',
-						"Désabonnement one-click échoué url={$url} : {$err}");
-					break;
-				}
-				$status = (int) $res->status;
-				if ($status >= 300 && $status < 400 && $hop < 3) {
-					$loc = $res->getHeader('location');
-					$loc = is_array($loc) ? (string) ($loc[0] ?? '') : (string) $loc;
-					$next = $loc !== '' ? $this->resolveRedirect($url, $loc) : null;
-					if ($next && preg_match('#^https://#i', $next)) {
-						$url = $next;
-						// 301/302/303 > GET (RFC 7231) ; 307/308 conservent le POST.
-						if (in_array($status, [301, 302, 303], true)) {
-							$method = 'GET';
-						}
-						continue;
-					}
-					break; // redirect non résolvable : l'URL d'origine s'ouvre au navigateur
-				}
-				if ($status >= 200 && $status < 300) {
-					return JsonResponse::ok(['done' => true]);
-				}
+			// Boucle de redirections déléguée au service sortant (lot 5, D2) :
+			// revalidation SSRF à chaque hop, cascade curl/socket, redirections
+			// suivies en HTTPS uniquement, 301/302/303 > GET (RFC 7231).
+			$res = $this->app->outboundHttp()->fetch([
+				'method' => 'POST', 'url' => $u['url'],
+				'body' => 'List-Unsubscribe=One-Click',
+				'headers' => ['Content-Type: application/x-www-form-urlencoded'],
+				'userAgent' => 'MXWebMail-Unsubscribe', 'timeout' => 8,
+				'transports' => ['curl', 'socket'],
+				'redirectSchemes' => '#^https://#i',
+				'maxHops' => 3,
+				// Signal de sécurité préservé : le refus était logué par
+				// proxyUrlError avant l'extraction.
+				'onBlocked' => function (string $url, string $type, string $sub): void {
+					$host = (string) parse_url($url, PHP_URL_HOST);
+					$this->app->log('warning', 'allowlist' === $type
+						? "Proxy image refusé (allowlist) host={$host}"
+						: "Proxy image refusé (SSRF) host={$host} reason={$sub}");
+				},
+			]);
+			if ($res['blocked'] !== null) {
+				throw new UserFacingException($this->t('errors.host_blocked'), 403, jsonCode: 'ssrf');
+			}
+			if ($res['error'] !== null) {
 				$this->app->log('warning',
-					"Désabonnement one-click refusé url={$url} : HTTP {$status}");
-				break;
+					"Désabonnement one-click échoué url={$res['url']} : {$res['error']}");
+			} elseif ((int) $res['status'] >= 200 && (int) $res['status'] < 300) {
+				return JsonResponse::ok(['done' => true]);
+			} elseif (!empty($res['hopLimit'])
+				|| !((int) $res['status'] >= 300 && (int) $res['status'] < 400)) {
+				// Non-2xx hors redirection suivie : refusé. Une 3xx non suivable
+				// (cible non résolvable ou non-https) reste silencieuse - l'URL
+				// d'origine s'ouvre au navigateur, comme avant l'extraction.
+				$this->app->log('warning',
+					"Désabonnement one-click refusé url={$res['url']} : HTTP {$res['status']}");
 			}
 		}
 		return JsonResponse::ok(['url' => $u['url'], 'mailto' => $u['mailto']]);

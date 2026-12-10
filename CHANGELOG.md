@@ -8,8 +8,13 @@ Catégories, dans l'ordre : `Sécurité`, `Ajouté`, `Modifié`, `Corrigé`, `Ob
 
 ## [Unreleased]
 
+### Corrigé
+
+- Sécurité : le cache disque du proxy d'images ne fonctionnait jamais (la clé de cache était écrasée par la dernière ligne d'en-tête de la réponse) - pire, un serveur d'images hostile pouvait influencer le chemin d'écriture du cache. Correction immédiate ; le cache est désormais effectif.
+
 ### Modifié
 
+- Refactor interne : nouveau service HTTP sortant unifié (validation anti-SSRF revérifiée à chaque redirection, allowlist, limite de taille, règles de méthode 301/307, transports en cascade) - la boucle de redirection du désabonnement en un clic lui est déléguée ; couvert par une matrice de tests dédiée sur serveur local éphémère.
 - Refactor interne : la migration des contacts legacy (base globale vers fichiers par utilisateur) est extraite vers un repository dédié - migration vérifiée à l'identique par le test dédié.
 - Refactor interne : les réglages utilisateur (whitelist, validation, écriture) sont extraits vers un service dédié - le schéma du panneau admin est strictement identique (fixtures inchangées).
 - Refactor interne : la journalisation (app.log / auth.log / rotation) est extraite du conteneur applicatif vers un service dédié - comportement strictement identique, les plugins continuent d'utiliser la même API.
