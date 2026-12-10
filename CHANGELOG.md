@@ -10,6 +10,7 @@ Catégories, dans l'ordre : `Sécurité`, `Ajouté`, `Modifié`, `Corrigé`, `Ob
 
 ### Modifié
 
+- Refactor interne : la migration des contacts legacy (base globale vers fichiers par utilisateur) est extraite vers un repository dédié - migration vérifiée à l'identique par le test dédié.
 - Refactor interne : les réglages utilisateur (whitelist, validation, écriture) sont extraits vers un service dédié - le schéma du panneau admin est strictement identique (fixtures inchangées).
 - Refactor interne : la journalisation (app.log / auth.log / rotation) est extraite du conteneur applicatif vers un service dédié - comportement strictement identique, les plugins continuent d'utiliser la même API.
 - Refactor interne : le template d'administration (admin.php, 1092 lignes) est découpé de la même façon (sections par onglet, modales, gabarit de champ générique) - HTML servi vérifié identique byte à byte sur l'instance.
