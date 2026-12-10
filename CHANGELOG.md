@@ -8,6 +8,13 @@ Catégories, dans l'ordre : `Sécurité`, `Ajouté`, `Modifié`, `Corrigé`, `Ob
 
 ## [Unreleased]
 
+### Corrigé
+
+- Composition : la demande d'accusé de réception n'était jamais transmise au destinataire - l'en-tête `Disposition-Notification-To` (et sa variante `X-Confirm-Reading-To` honorée par Outlook/Thunderbird) est désormais réellement émis dans les messages envoyés.
+- Brouillons de réponse ou de transfert : le message d'origine n'était jamais marqué "répondu"/"transféré" après l'envoi - la cible est désormais correctement persistée dans le brouillon et les drapeaux `\Answered`/`$Forwarded` sont posés.
+- Accusés de réception émis : le rapport partait mal formé (`multipart/mixed` au lieu de `multipart/report`, RFC 3798) et ne pouvait pas être exploité automatiquement par le client du demandeur.
+- Composition : les destinataires malformés (adresse sans domaine, `@` seul, doubles `@`...) passaient la validation et échouaient plus tard au SMTP ou partaient tronqués - ils sont désormais rejetés avec un message d'erreur explicite listant les adresses en cause.
+
 ### Modifié
 
 - Refactor interne : la construction MIME des messages envoyés/brouillons et le stockage des pièces jointes temporaires de composition sont extraits de ComposeController vers des services dédiés (ComposeMessageBuilder, TmpUploads) - aucun changement de comportement ni d'API.

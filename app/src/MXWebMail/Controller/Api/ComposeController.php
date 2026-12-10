@@ -150,7 +150,9 @@ final class ComposeController extends BaseController
 		$replyUid = (int) $request->input('replyUid', 0);
 		$replyFolder = $this->noCrlf((string) $request->input('replyFolder', ''), 'replyFolder');
 		if ($replyUid > 0 && $replyFolder !== '') {
-			$message->Headers->AddByName(
+			// SetCustomHeader (pas AddByName) : seul aHeadersValue est
+			// sérialisé dans le root part du message sauvegardé.
+			$message->SetCustomHeader(
 				\MailSo\Mime\Enumerations\Header::X_DRAFT_INFO,
 				"type=reply;uid={$replyUid};folder=" . base64_encode($replyFolder));
 		} elseif (($fwdUid = (int) $request->input('forwardUid', 0)) > 0
@@ -158,7 +160,7 @@ final class ComposeController extends BaseController
 			// Brouillon d'un transfert simple : meme mecanisme, type=forward.
 			// (Le multi-transfert ne persiste pas ses cibles - un seul
 			// en-tete X-Draft-Info, limitation acceptee.)
-			$message->Headers->AddByName(
+			$message->SetCustomHeader(
 				\MailSo\Mime\Enumerations\Header::X_DRAFT_INFO,
 				"type=forward;uid={$fwdUid};folder=" . base64_encode($fwdFolder));
 		}

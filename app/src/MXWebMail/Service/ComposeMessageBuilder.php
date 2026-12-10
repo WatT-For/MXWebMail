@@ -74,7 +74,20 @@ final class ComposeMessageBuilder
 		[$oCc, $badCc] = \MailSo\Mime\EmailCollection::ParseStrict((string) $in['cc']);
 		[$oBcc, $badBcc] = \MailSo\Mime\EmailCollection::ParseStrict((string) $in['bcc']);
 		$rejected = array_merge($badTo, $badCc, $badBcc);
+		// ParseStrict ne rejette que les ValueError francs : les segments
+		// parsables mais invalides ("pasuneadresse", "a@@b") passent. La
+		// frontière d'émission exige une vraie adresse - même contrôle qu'à
+		// la création des identités (IDN admis via sa forme ASCII).
+		foreach ([$oTo, $oCc, $oBcc] as $oColl) {
+			foreach ($oColl as $oE) {
+				$sMail = (string) $oE->GetEmail(true);
+				if (!filter_var(\MXWebMailLib\IDN::emailToAscii($sMail), FILTER_VALIDATE_EMAIL)) {
+					$rejected[] = $sMail;
+				}
+			}
+		}
 		if ($rejected) {
+			$rejected = array_values(array_unique($rejected));
 			throw new UserFacingException($this->t('errors.bad_rcpt', ['list' => implode(', ', array_slice($rejected, 0, 5))]), 400);
 		}
 		$message->SetTo($oTo);
@@ -99,11 +112,12 @@ final class ComposeMessageBuilder
 			$message->SetPriority(\MailSo\Mime\Enumerations\MessagePriority::HIGH);
 		}
 		// Accusé de réception (RFC 3798) : From validé, jamais l'input brut.
+		// SetReadReceipt (pas AddByName) : seuls les en-têtes posés via les
+		// setters dédiés/SetCustomHeader sont sérialisés dans le root part -
+		// la collection Headers du message ne part jamais dans le flux.
 		if ($in['mdn'] === true || $in['mdn'] === '1'
 			|| $in['mdn'] === 1) {
-			$message->Headers->AddByName(
-				\MailSo\Mime\Enumerations\Header::DISPOSITION_NOTIFICATION_TO,
-				$fromEmail);
+			$message->SetReadReceipt($fromEmail);
 		}
 		$message->SetInReplyTo(str_replace(["\r", "\n"], '', (string) $in['inReplyTo']));
 		$message->SetReferences(str_replace(["\r", "\n"], '', (string) $in['references']));

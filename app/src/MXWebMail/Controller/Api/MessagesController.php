@@ -126,7 +126,9 @@ final class MessagesController extends BaseController
 		$m->SetSubject($this->t('app.mdn_subject', ['s' => (string) ($msg['subject'] ?? '')]));
 		$m->SetInReplyTo(str_replace(["\r", "\n"], '', (string) ($msg['messageId'] ?? '')));
 		$m->RegenerateMessageId(\MailSo\Smtp\SmtpClient::EhloHelper());
-		$m->Headers->AddByName(\MailSo\Mime\Enumerations\Header::CONTENT_TYPE,
+		// SetCustomHeader (pas AddByName) : seul aHeadersValue est sérialisé
+		// dans le root part ; il remplace le multipart/mixed automatique.
+		$m->SetCustomHeader(\MailSo\Mime\Enumerations\Header::CONTENT_TYPE,
 			'multipart/report; report-type=disposition-notification');
 
 		$text = new \MailSo\Mime\Part();
