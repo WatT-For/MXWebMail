@@ -111,7 +111,7 @@ sind diese plus die von Plugins deklarierten (`settings.allowed`-Hook).
 | `compose_autosave` | `60` | Sekunden zwischen automatischen Entwurfsspeicherungen (0 = nie). |
 | `mdn_mode` | `ask` | Lesebestätigungen: `ask` (Anfrage-Banner) / `never` (ausgeblendet). |
 | `autologout` | `30` | Inaktivitätsminuten vor Abmeldung (0 = nie). Widerruft das "Angemeldet bleiben"-Token nicht: die Sitzung wird beim nächsten Besuch still wiederhergestellt. |
-| `list_refresh` | `5` | Minuten zwischen automatischen Aktualisierungen (0 = nie). |
+| `list_refresh` | `5` | Minuten zwischen automatischen Aktualisierungen (0 = nie). Bei einer globalen Suche werden Ergebnisse nicht bei jedem Intervall erneut durchsucht: sie werden bei der Suche, beim Seitenwechsel, nach Aktionen auf Nachrichten und beim erneuten Sichtbarwerden des Tabs aktualisiert. |
 | `notify_new_mail` | `false` | Browser-Benachrichtigung bei neuer Mail. |
 | `contacts_autosave` | `true` | Empfänger automatisch in Kontakte speichern. |
 | `folder_pane_width` | `240` | Breite der Ordnerspalte (px, 140-600). |

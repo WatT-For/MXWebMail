@@ -108,7 +108,7 @@ celles-ci + celles déclarées par les plugins (hook `settings.allowed`).
 | `compose_autosave` | `60` | Secondes entre enregistrements automatiques du brouillon (0 = jamais). |
 | `mdn_mode` | `ask` | Accusés de réception : `ask` (bandeau de demande) / `never` (masqué). |
 | `autologout` | `30` | Minutes d'inactivité avant déconnexion (0 = jamais). Ne révoque pas le jeton "Rester connecté" : la session est restaurée silencieusement à la visite suivante. |
-| `list_refresh` | `5` | Minutes entre réactualisations auto (0 = jamais). |
+| `list_refresh` | `5` | Minutes entre réactualisations auto (0 = jamais). Dans une recherche globale, les résultats ne sont pas analysés à nouveau à chaque cycle : ils sont rechargés lors de la recherche, de la pagination, des actions sur les messages et au retour de visibilité de l'onglet. |
 | `notify_new_mail` | `false` | Notification navigateur à l'arrivée d'un mail. |
 | `contacts_autosave` | `true` | Auto-enregistrer le destinataire dans les contacts. |
 | `folder_pane_width` | `240` | Largeur colonne dossiers (px, 140-600). |

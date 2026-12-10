@@ -112,7 +112,7 @@ Nadpisywalne przez użytkownika. Klucze dozwolone w zapisie przez
 | `compose_autosave` | `60` | Sekundy między autozapisami szkicu (0 = nigdy). |
 | `mdn_mode` | `ask` | Potwierdzenia odczytu: `ask` (banner prośby) / `never` (ukryty). |
 | `autologout` | `30` | Minuty nieaktywności przed wylogowaniem (0 = nigdy). Nie odwołuje tokenu "Zapamiętaj logowanie": sesja jest przywracana cicho przy następnej wizycie. |
-| `list_refresh` | `5` | Minuty między automatycznymi odświeżeniami (0 = nigdy). |
+| `list_refresh` | `5` | Minuty między automatycznymi odświeżeniami (0 = nigdy). W wyszukiwaniu globalnym wyniki nie są ponownie skanowane przy każdym cyklu: są przeładowywane podczas wyszukiwania, zmiany strony, działań na wiadomościach i gdy karta znów staje się widoczna. |
 | `notify_new_mail` | `false` | Powiadomienie przeglądarki przy nadejściu maila. |
 | `contacts_autosave` | `true` | Automatycznie zapisywać odbiorcę w kontaktach. |
 | `folder_pane_width` | `240` | Szerokość kolumny folderów (px, 140-600). |

@@ -109,7 +109,7 @@ those declared by plugins (`settings.allowed` hook).
 | `compose_autosave` | `60` | Seconds between automatic draft saves (0 = never). |
 | `mdn_mode` | `ask` | Read receipts: `ask` (request banner) / `never` (hidden). |
 | `autologout` | `30` | Idle minutes before logout (0 = never). Does not revoke the "Remember me" token: the session is silently restored on the next visit. |
-| `list_refresh` | `5` | Minutes between automatic refreshes (0 = never). |
+| `list_refresh` | `5` | Minutes between automatic refreshes (0 = never). In a global search, results are not rescanned on every cycle: they are reloaded when searching, changing pages, acting on messages, and when the tab becomes visible again. |
 | `notify_new_mail` | `false` | Browser notification on new mail. |
 | `contacts_autosave` | `true` | Auto-save the recipient to contacts. |
 | `folder_pane_width` | `240` | Folder column width (px, 140-600). |

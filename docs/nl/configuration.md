@@ -113,7 +113,7 @@ Overschrijfbaar door de gebruiker. De in schrijving toegestane sleutels via
 | `compose_autosave` | `60` | Seconden tussen automatische concept-opslag (0 = nooit). |
 | `mdn_mode` | `ask` | Leesbevestigingen: `ask` (aanvraagbanner) / `never` (verborgen). |
 | `autologout` | `30` | Minuten inactiviteit vóór uitloggen (0 = nooit). Trekt het "Ingelogd blijven"-token niet in: de sessie wordt stil hersteld bij het volgende bezoek. |
-| `list_refresh` | `5` | Minuten tussen automatische verversingen (0 = nooit). |
+| `list_refresh` | `5` | Minuten tussen automatische verversingen (0 = nooit). Bij een globale zoekopdracht worden resultaten niet bij elke cyclus opnieuw doorzocht: ze worden opnieuw geladen bij zoeken, paginawissel, acties op berichten en wanneer het tabblad weer zichtbaar wordt. |
 | `notify_new_mail` | `false` | Browser-notificatie bij binnenkomende mail. |
 | `contacts_autosave` | `true` | De ontvanger automatisch in de contacten opslaan. |
 | `folder_pane_width` | `240` | Breedte mappenkolom (px, 140-600). |

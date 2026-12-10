@@ -14,6 +14,7 @@ Catégories, dans l'ordre : `Sécurité`, `Ajouté`, `Modifié`, `Corrigé`, `Ob
 
 ### Modifié
 
+- Recherche globale : le timer d'actualisation automatique ne rejoue plus le scan multi-dossiers à chaque tick ; les dossiers, badges et notifications continuent d'être rafraîchis, et les résultats de recherche globale le sont toujours lors de la recherche, de la pagination, des mutations et du retour de visibilité de l'onglet.
 - Refactor interne : la gestion des dossiers IMAP (liste et cache par compte, rôles spéciaux avec repli contrôlé, actions, préférences utilisateur, quota et ACL) est extraite de MailService vers le service dédié FolderService - signatures publiques inchangées ; comportement vérifié par comparaison JSON byte à byte, actions et préférences live auto-netoyantes, ACL et restauration du dernier dossier sur les instances MariaDB et SQLite.
 - Refactor interne : la gestion ManageSieve (connexion, mapping des erreurs NO/BAD, scripts de filtres et répondeur d'absence) est extraite de MailService vers le service dédié SieveService - signatures publiques inchangées ; comportement vérifié sur serveur ManageSieve réel (erreurs 404/400, gabarit Anti-spam, vacation) sur les instances MariaDB et SQLite.
 - Refactor interne : l'expédition SMTP (envoi composé, copie Sent, bounce Resent-*, dialogue MAIL FROM/RCPT TO/DATA et canonicalisation des en-têtes) est extraite de MailService vers le service dédié SmtpSender - comportement vérifié par envoi réel, roundtrip brouillon et bounce sur les instances MariaDB et SQLite.

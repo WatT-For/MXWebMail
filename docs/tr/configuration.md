@@ -114,7 +114,7 @@ izin verilen anahtarlar bunlar artı eklentilerin bildirdikleri (hook
 | `compose_autosave` | `60` | Taslak otomatik kayıtları arası saniyeler (0 = asla). |
 | `mdn_mode` | `ask` | Okundu bildirimleri: `ask` (istek banner'ı) / `never` (gizli). |
 | `autologout` | `30` | Çıkışa dek hareketsizlik dakikaları (0 = asla). "Oturum açık kalsın" belirtecini iptal etmez: oturum sonraki ziyarette sessizce geri yüklenir. |
-| `list_refresh` | `5` | Otomatik yenilemeler arası dakikalar (0 = asla). |
+| `list_refresh` | `5` | Otomatik yenilemeler arası dakikalar (0 = asla). Genel aramada sonuçlar her döngüde yeniden taranmaz: arama, sayfa değişikliği, ileti eylemleri ve sekme yeniden görünür olduğunda yeniden yüklenir. |
 | `notify_new_mail` | `false` | Mail gelişinde tarayıcı bildirimi. |
 | `contacts_autosave` | `true` | Alıcıyı otomatik kişilere kaydet. |
 | `folder_pane_width` | `240` | Klasör sütunu genişliği (px, 140-600). |

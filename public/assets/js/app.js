@@ -288,7 +288,7 @@ class AppVM {
 		if (refresh > 0) { this.armAutoRefresh(refresh); }
 		// Onglet masqué : les ticks sont suspendus ; retour visible > poll immédiat.
 		document.addEventListener('visibilitychange', () => {
-			if (!document.hidden && this._refreshTimer) { this.poll(); }
+			if (!document.hidden && this._refreshTimer) { this.poll('visibility'); }
 		});
 		if (this.view() === 'mail' && !this.messageList.messages().length && !bootListDone) {
 			this.messageList.load();
@@ -456,7 +456,7 @@ class AppVM {
 		clearInterval(this._refreshTimer);
 		this._refreshTimer = null;
 		if (minutes > 0) {
-			this._refreshTimer = setInterval(() => this.poll(), minutes * 60000);
+			this._refreshTimer = setInterval(() => this.poll('auto'), minutes * 60000);
 		}
 	}
 
@@ -469,7 +469,7 @@ class AppVM {
 	 * masqué (visibilitychange relance un tick au retour).
 	 * _polling : un tick n'en chevauche pas un autre encore en vol.
 	 */
-	async poll() {
+	async poll(reason = 'manual') {
 		if (this._polling || document.hidden) { return; }
 		this._polling = true;
 		try {
@@ -490,8 +490,11 @@ class AppVM {
 			const busy = ml.checkedMessages().some(m => !m.isSelected())
 				|| ml._readTimer !== null
 				|| ml.dragItems() !== null;
-			const doList = this.view() === 'mail' && !busy;
 			const global = ml.searchScope() === 'all' && ml.searchQuery() !== '';
+			// Un scan multi-dossiers peut coûter un MessageList par dossier : le
+			// timer automatique ne le rejoue pas en boucle. Les actions explicites
+			// et le retour de visibilité continuent de rafraîchir la liste.
+			const doList = this.view() === 'mail' && !busy && !(reason === 'auto' && global);
 			const qs = new URLSearchParams({ watch: JSON.stringify(watch) });
 			if (doList) {
 				qs.set('list', JSON.stringify({

@@ -113,7 +113,7 @@ Sobrescrevíveis pelo utilizador. As chaves autorizadas em escrita via
 | `compose_autosave` | `60` | Segundos entre gravações automáticas do rascunho (0 = nunca). |
 | `mdn_mode` | `ask` | Confirmações de leitura: `ask` (banner de pedido) / `never` (oculto). |
 | `autologout` | `30` | Minutos de inatividade antes do encerramento (0 = nunca). Não revoga o token "Manter sessão": a sessão é restaurada silenciosamente na visita seguinte. |
-| `list_refresh` | `5` | Minutos entre atualizações automáticas (0 = nunca). |
+| `list_refresh` | `5` | Minutos entre atualizações automáticas (0 = nunca). Numa pesquisa global, os resultados não são reanalisados em cada ciclo: são recarregados ao pesquisar, mudar de página, executar ações nas mensagens e quando o separador volta a ficar visível. |
 | `notify_new_mail` | `false` | Notificação do navegador à chegada de um mail. |
 | `contacts_autosave` | `true` | Guardar automaticamente o destinatário nos contactos. |
 | `folder_pane_width` | `240` | Largura da coluna de pastas (px, 140-600). |

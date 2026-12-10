@@ -112,7 +112,7 @@ Sovrascrivibili dall'utente. Le chiavi autorizzate in scrittura via
 | `compose_autosave` | `60` | Secondi tra salvataggi automatici della bozza (0 = mai). |
 | `mdn_mode` | `ask` | Conferme di lettura: `ask` (banner di richiesta) / `never` (nascosto). |
 | `autologout` | `30` | Minuti di inattività prima della disconnessione (0 = mai). Non revoca il token "Resta connesso": la sessione è ripristinata silenziosamente alla visita seguente. |
-| `list_refresh` | `5` | Minuti tra aggiornamenti automatici (0 = mai). |
+| `list_refresh` | `5` | Minuti tra aggiornamenti automatici (0 = mai). In una ricerca globale, i risultati non vengono rianalizzati a ogni ciclo: vengono ricaricati durante la ricerca, la paginazione, le azioni sui messaggi e quando la scheda torna visibile. |
 | `notify_new_mail` | `false` | Notifica del browser all'arrivo di una mail. |
 | `contacts_autosave` | `true` | Salvare automaticamente il destinatario nei contatti. |
 | `folder_pane_width` | `240` | Larghezza colonna cartelle (px, 140-600). |
