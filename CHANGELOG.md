@@ -10,6 +10,7 @@ Catégories, dans l'ordre : `Sécurité`, `Ajouté`, `Modifié`, `Corrigé`, `Ob
 
 ### Modifié
 
+- Refactor interne : la livraison des pièces jointes (téléchargement, aperçu .eml, zip) est extraite de MessagesController vers un contrôleur dédié AttachmentsController - aucun changement de comportement ni d'API.
 - Panneau d'administration : la répartition d'utilisation du stockage n'est plus calculée au chargement initial du panneau mais à la demande, à l'ouverture de l'onglet "À propos" (rechargée à chaque activation avec indicateur de chargement) - le scan récursif de storage/, dont le coût croît avec les caches, n'est plus payé à chaque affichage du panneau.
 
 
