@@ -7,12 +7,17 @@ import { api, base } from './api.js';
 import { dialog } from './ui/dialog.js';
 import { bindModal } from './ui/modal.js';
 import { toast } from './ui/toast.js';
-import { formatSize, formatTs, formatDate } from './ui/format.js';
+import { formatTs, formatDate } from './ui/format.js';
 import { bindAll } from './ui/bind-all.js';
 import { t, lang } from './i18n.js';
 import './bindings/tooltip.js';
 import './bindings/plugin-mount.js';
 import './bindings/toast.js';
+
+import { schemaFields, collectFields } from './admin/schema.js';
+import { uploadFavicon, deleteFavicon, formatSize } from './admin/branding.js';
+import { loadLogs, clearLog } from './admin/logs.js';
+import { refreshUpdateStatus, updateOp, checkUpdate, downloadUpdate, applyUpdate, finalizeUpdate, rollbackUpdate, resetUpdate } from './admin/updates.js';
 
 class AdminVM {
 	constructor() {
@@ -159,96 +164,6 @@ class AdminVM {
 	// sur changement - deux succès identiques consécutifs doivent re-toaster.
 	ok(msg) { this.notice(''); this.notice(msg); }
 
-	// Favicon : upload multipart (champ 'file') > storage/branding + config.
-	async uploadFavicon() {
-		const f = this.faviconFile();
-		if (!f) { return; }
-		const fd = new FormData();
-		fd.append('file', f);
-		try {
-			const r = await api.upload('/admin/favicon', fd);
-			this.favicon(r.favicon || '');
-			this.faviconFile(null);
-			this.faviconV(Date.now());
-			const input = document.getElementById('favicon-input');
-			if (input) { input.value = ''; }
-			this.ok(t('settings.saved'));
-		} catch (e) { this.error(e.message); }
-	}
-	async deleteFavicon() {
-		try {
-			await api.post('/admin/favicon/delete');
-			this.favicon('');
-			this.faviconV(Date.now());
-			this.ok(t('settings.saved'));
-		} catch (e) { this.error(e.message); }
-	}
-
-	// Taille lisible (octets > o/Ko/Mo/Go, unités binaires ; '' si inconnue).
-	formatSize(bytes) {
-		return formatSize(bytes, '');
-	}
-
-	/**
-	 * Schéma -> champs KO (sections admin, réglages utilisateur, configs
-	 * plugin/thème) : coercions uniformes - bool strict (1/'1'/true, la
-	 * variante !!v affichait "0" coché), enum stringifié, type 'list' =
-	 * observableArray d'observables (sinon "value: $data" ne remonte pas).
-	 * `nested` : les clés 'a.b' lisent values[a][b]. labelCol/fieldCol :
-	 * colonnes Bootstrap du fields-tpl ('col-4/8' en modale,
-	 * 'col-md-4/8' en onglets).
-	 */
-	schemaFields(fieldsMap, values = {}, { nested = false,
-		labelCol = 'col-md-4', fieldCol = 'col-md-8' } = {}) {
-		return Object.entries(fieldsMap || {}).map(([key, f]) => {
-			const [a, b] = key.split('.');
-			let v = nested && b !== undefined ? values?.[a]?.[b] : values?.[key];
-			if (v === undefined) { v = f.default; }
-			if (f.type === 'bool') { v = v === true || v === 1 || v === '1' || v === 'true'; }
-			if (f.type === 'enum' && v !== undefined) { v = String(v); }
-			const opts = f.options || {};
-			const field = {
-				key, type: f.type || 'string', label: f.label || key,
-				help: f.help || f.description || '', group: f.group || '',
-				labelCol, fieldCol,
-				optionsList: Array.isArray(opts)
-					? opts.map(o => [o, o]) : Object.entries(opts),
-			};
-			if (f.type === 'list') {
-				const items = String(v ?? '').split(',')
-					.map(s => s.trim()).filter(Boolean);
-				const arr = ko.observableArray(items.map(s => ko.observable(s)));
-				field.value = arr;
-				field.addItem    = () => arr.push(ko.observable(''));
-				field.removeItem = (item) => arr.remove(item);
-			} else {
-				field.value = ko.observable(v ?? '');
-			}
-			return field;
-		});
-	}
-
-	/**
-	 * Champs -> valeurs à poster : bool (1/0 pour les configs fichier,
-	 * natif JSON sinon), integer parsé, 'list' jointe sur ', '.
-	 */
-	collectFields(fields, { boolInt = false, stringify = false } = {}) {
-		const values = {};
-		for (const f of fields) {
-			if (f.type === 'bool') {
-				values[f.key] = boolInt ? (f.value() ? 1 : 0) : !!f.value();
-			} else if (f.type === 'integer') {
-				values[f.key] = parseInt(f.value(), 10) || 0;
-			} else if (f.type === 'list') {
-				values[f.key] = f.value().map(o => ko.unwrap(o))
-					.filter(s => s.trim() !== '').join(', ');
-			} else {
-				values[f.key] = stringify ? String(f.value() ?? '') : f.value();
-			}
-		}
-		return values;
-	}
-
 	buildFields(sec, r) {
 		return this.schemaFields(r.schema?.[sec]?.fields, r.values, { nested: true })
 			.map(field => {
@@ -381,48 +296,7 @@ class AdminVM {
 		catch (e) { this.error(e.message); }
 		finally { this.usersBusy(false); }
 	}
-	async loadLogs() {
-		const file = this.logFile();
-		const seq = ++this.logsSeq;
-		try {
-			const lines = await api.get('/admin/logs?file=' + file);
-			// Une réponse tardive d'un chargement périmé est ignorée.
-			if (seq === this.logsSeq) { this.logs(lines); }
-		} catch (e) {
-			if (seq === this.logsSeq) { this.error(e.message); }
-		}
-	}
-	async clearLog() {
-		const file = this.logFile();
-		if (!(await dialog.confirmDanger(
-			t('admin.log_clear_confirm', { file: t('admin.log_' + file) }),
-			{ variant: 'danger', okLabel: t('admin.log_clear') }))) { return; }
-		try {
-			await api.post('/admin/logs/clear', { file });
-			// Recharge l'état réel (vide + nouvelles lignes éventuelles) :
-			// le bump seq invalide les GET en vol - le contenu vidé ne
-			// ressuscite pas - et si la sélection a changé pendant la
-			// modale c'est le bon fichier qui est affiché.
-			await this.loadLogs();
-			this.ok(t('admin.log_cleared'));
-		} catch (e) { this.error(e.message); }
-	}
 
-	async refreshUpdateStatus() {
-		try { this.updateInfo(await api.get('/admin/update/status')); } catch (e) { /* silencieux */ }
-	}
-	/**
-	 * Enveloppes busy+err des opérations update/plugins : erreur effacée,
-	 * busy posé, fn exécutée, erreur rapportée, busy libéré (finally).
-	 * Les confirmations dialog restent AVANT l'appel (pas de busy pendant
-	 * l'attente utilisateur).
-	 */
-	async updateOp(step, fn) {
-		this.updateErr(''); this.updateBusy(step);
-		try { await fn(); }
-		catch (e) { this.updateErr(e.message); }
-		finally { this.updateBusy(''); }
-	}
 	async pluginOp(name, fn) {
 		this.pluginsErr(''); this.pluginBusy(name);
 		try { await fn(); }
@@ -438,94 +312,6 @@ class AdminVM {
 			obs(!obs());
 			this.error(e.message);
 		}
-	}
-
-	async checkUpdate() {
-		await this.updateOp('check', async () => {
-			const r = await api.get('/admin/update/check?force=1');
-			if (r.configured === false) {
-				this.updateInfo({ ...(this.updateInfo() || {}), configured: false });
-				this.updateResult(null);
-				return;
-			}
-			this.updateResult(r);
-		});
-	}
-	async downloadUpdate() {
-		await this.updateOp('download', async () => {
-			await api.post('/admin/update/download');
-			// Le résultat du check est consommé par l'état (step downloaded/
-			// extracted) - sinon le badge v{latest} + le bouton Télécharger
-			// resteraient affichés à côté du paquet en attente.
-			this.updateResult(null);
-			await this.refreshUpdateStatus();
-		});
-	}
-	async applyUpdate() {
-		this.updateErr('');
-		const st = this.updateInfo()?.state || {};
-		const ver = st.version || '';
-		let msg = t('admin.update.confirm_apply', { ver });
-		if (this.about()?.db_driver === 'mysql') {
-			msg += ' ' + t('admin.update.confirm_apply_db');
-		}
-		if (st.modified?.length) {
-			msg += ' ' + t('admin.update.confirm_apply_modified', { count: st.modified.length });
-		}
-		if (!(await dialog.confirmDanger(msg, { okLabel: t('admin.update.apply') }))) { return; }
-		await this.updateOp('apply', async () => {
-			const r = await api.post('/admin/update/apply');
-			// Finalize = migrations du nouveau code (requête fraîche).
-			let done = t('admin.update.applied', { ver: r.version });
-			try {
-				const f = await api.post('/admin/update/finalize');
-				done = t('admin.update.applied_migrated',
-					{ ver: r.version, schema: f.schema_version ?? '?' });
-			} catch (e) {
-				done += ' ' + t('admin.update.migrations_failed', { msg: e.message });
-			}
-			await this.refreshUpdateStatus();
-			await dialog.alert(done, { variant: 'success' });
-			location.reload(); // le code vient de changer : recharger le panneau
-		});
-	}
-	async finalizeUpdate() {
-		await this.updateOp('apply', async () => {
-			const f = await api.post('/admin/update/finalize');
-			this.ok(t('admin.update.finalized', { schema: f.schema_version ?? '?' }));
-			await this.refreshUpdateStatus();
-		});
-	}
-	async rollbackUpdate() {
-		this.updateErr('');
-		const rb = this.updateInfo()?.rollback || {};
-		if (!(await dialog.confirmDanger(t('admin.update.confirm_rollback',
-			{ from: rb.from || '', to: rb.to || '' }), { okLabel: t('admin.update.rollback') }))) { return; }
-		await this.updateOp('apply', async () => {
-			let r;
-			try {
-				r = await api.post('/admin/update/rollback');
-			} catch (e) {
-				// 409 = schéma MariaDB plus récent que le backup : l'admin doit
-				// restaurer son dump puis confirmer le rollback forcé.
-				if (e.status !== 409
-					|| !(await dialog.confirmDanger(e.message + ' ' + t('admin.update.rollback_forcedb'), { okLabel: t('admin.update.rollback') }))) {
-					throw e;
-				}
-				r = await api.post('/admin/update/rollback', { force: 1 });
-			}
-			await dialog.alert(t('admin.update.rolled_back', { ver: r.version }),
-				{ variant: 'success' });
-			location.reload();
-		});
-	}
-	async resetUpdate() {
-		this.updateErr('');
-		try {
-			await api.post('/admin/update/reset');
-			this.updateResult(null);
-			await this.refreshUpdateStatus();
-		} catch (e) { this.updateErr(e.message); }
 	}
 
 	newDomain() {
@@ -966,6 +752,15 @@ class AdminVM {
 	}
 	async logout() { await api.post('/admin/logout'); location.reload(); }
 }
+// Façade stable : les modules extraits exposent leurs fonctions sur le même
+// prototype, donc les templates et les bindings admin restent strictement inchangés.
+Object.assign(AdminVM.prototype, {
+	schemaFields, collectFields, uploadFavicon, deleteFavicon,
+	formatSize, loadLogs, clearLog, refreshUpdateStatus,
+	updateOp, checkUpdate, downloadUpdate, applyUpdate,
+	finalizeUpdate, rollbackUpdate, resetUpdate,
+});
+
 const vm = new AdminVM();
 ko.applyBindings(vm);
 vm.init().catch(e => vm.error(e.message));
