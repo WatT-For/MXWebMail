@@ -51,6 +51,7 @@ final class App
 	private ?\MXWebMail\Service\PluginPackageService $pluginPackages = null;
 	private ?\MXWebMail\Service\DomainDetector $domainDetector = null;
 	private ?\MXWebMail\Service\Logger $logger = null;
+	private ?\MXWebMail\Service\UserSettings $userSettingsSvc = null;
 
 	public function __construct(?string $rootDir = null, ?string $installDir = null)
 	{
@@ -753,12 +754,7 @@ final class App
 	 */
 	public function allowedUserSettingKeys(): array
 	{
-		$allowed = array_keys($this->config->section('user_defaults'));
-		foreach ($this->hooks()->collect('settings.allowed') as $keys) {
-			$allowed = array_merge($allowed, (array) $keys);
-		}
-		return array_filter($allowed,
-			fn($k) => is_string($k) && !str_starts_with($k, 'plugin.'));
+		return $this->userSettings()->allowedKeys();
 	}
 
 	/**
@@ -769,17 +765,7 @@ final class App
 	 */
 	public function saveUserSettings(int $userId, array $input): void
 	{
-		$allowed = $this->allowedUserSettingKeys();
-		foreach ($input as $key => $value) {
-			$key = (string) $key;
-			if (!in_array($key, $allowed, true)) {
-				continue;
-			}
-			[$ok, $v] = $this->checkUserSetting($key, $value);
-			if ($ok) {
-				$this->settings()->set($userId, $key, $v);
-			}
-		}
+		$this->userSettings()->save($userId, $input);
 	}
 
 	/**
@@ -791,7 +777,7 @@ final class App
 	 */
 	public function userSettingRules(): array
 	{
-		return array_map(fn($d) => $d['rule'], $this->userSettingDefs());
+		return $this->userSettings()->rules();
 	}
 
 	/**
@@ -804,110 +790,26 @@ final class App
 	 */
 	public function userSettingDefs(): array
 	{
-		return [
-			'messages_per_page' => ['rule' => 'int:5:200',
-				'label' => 'admin.f.user_defaults.messages_per_page'],
-			'list_sort' => ['rule' => 'enum:REVERSE DATE,DATE,ARRIVAL,REVERSE ARRIVAL,FROM,REVERSE FROM,TO,REVERSE TO,CC,SUBJECT,REVERSE SUBJECT,SIZE,REVERSE SIZE',
-				'label' => 'admin.f.user_defaults.list_sort',
-				'options' => [
-					'REVERSE DATE' => 'app.sort.date_desc', 'DATE' => 'app.sort.date_asc',
-					'FROM' => 'app.sort.from', 'TO' => 'app.sort.to',
-					'SUBJECT' => 'app.sort.subject',
-					'REVERSE SIZE' => 'app.sort.size_desc', 'SIZE' => 'app.sort.size_asc',
-				]],
-			'view_images' => ['rule' => 'enum:ask,match,always',
-				'label' => 'admin.f.user_defaults.view_images',
-				'options' => ['ask' => 'settings.view_images.ask', 'match' => 'settings.view_images.match',
-					'always' => 'settings.view_images.always'],
-				'help' => 'admin.f.user_defaults.view_images_help'],
-			'mdn_mode' => ['rule' => 'enum:ask,never',
-				'label' => 'settings.mdn_mode',
-				'options' => ['ask' => 'settings.mdn_mode.ask', 'never' => 'settings.mdn_mode.never'],
-				'help' => 'settings.mdn_mode_help'],
-			'msg_default_action' => ['rule' => 'enum:reply,reply_all',
-				'label' => 'admin.f.user_defaults.msg_default_action',
-				'options' => ['reply' => 'app.reply', 'reply_all' => 'app.reply_all']],
-			'mark_read_delay' => ['rule' => 'int:0:300',
-				'label' => 'admin.f.user_defaults.mark_read_delay'],
-			'compose_autosave' => ['rule' => 'int:0:300',
-				'label' => 'settings.compose_autosave',
-				'help' => 'settings.compose_autosave_help'],
-			'autologout' => ['rule' => 'int:0:1440',
-				'label' => 'admin.f.user_defaults.autologout'],
-			'list_refresh' => ['rule' => 'int:0:60',
-				'label' => 'admin.f.user_defaults.list_refresh',
-				'help' => 'admin.f.user_defaults.list_refresh_help'],
-			'notify_new_mail' => ['rule' => 'bool',
-				'label' => 'admin.f.user_defaults.notify_new_mail',
-				'help' => 'admin.f.user_defaults.notify_new_mail_help'],
-			'contacts_autosave' => ['rule' => 'bool',
-				'label' => 'admin.f.user_defaults.contacts_autosave',
-				'help' => 'admin.f.user_defaults.contacts_autosave_help'],
-			'folder_pane_width' => ['rule' => 'int:140:600',
-				'label' => 'admin.f.user_defaults.folder_pane_width',
-				'help' => 'admin.f.user_defaults.folder_pane_width_help'],
-			'message_pane_width' => ['rule' => 'int:200:800',
-				'label' => 'admin.f.user_defaults.message_pane_width',
-				'help' => 'admin.f.user_defaults.message_pane_width_help'],
-			'layout' => ['rule' => 'enum:horizontal,vertical',
-				'label' => 'admin.f.user_defaults.layout',
-				'options' => ['horizontal' => 'settings.layout.horizontal',
-					'vertical' => 'settings.layout.vertical']],
-			'message_pane_height' => ['rule' => 'int:120:1200',
-				'label' => 'admin.f.user_defaults.message_pane_height',
-				'help' => 'admin.f.user_defaults.message_pane_height_help'],
-			'compose_modal_width' => ['rule' => 'int:0:3000',
-				'label' => 'admin.f.user_defaults.compose_modal_width',
-				'help' => 'admin.f.user_defaults.compose_modal_width_help'],
-			'empty_trash_on_logout' => ['rule' => 'bool',
-				'label' => 'admin.f.user_defaults.empty_trash_on_logout'],
-			'empty_junk_on_logout' => ['rule' => 'bool',
-				'label' => 'admin.f.user_defaults.empty_junk_on_logout'],
-			'list_threads' => ['rule' => 'bool',
-				'label' => 'admin.f.user_defaults.list_threads'],
-			'after_delete' => ['rule' => 'enum:next,prev,close',
-				'label' => 'admin.f.user_defaults.after_delete',
-				'options' => ['next' => 'settings.after_delete.next', 'prev' => 'settings.after_delete.prev',
-					'close' => 'settings.after_delete.close'],
-				'help' => 'admin.f.user_defaults.after_delete_help'],
-			'keyboard_shortcuts' => ['rule' => 'bool',
-				'label' => 'admin.f.user_defaults.keyboard_shortcuts',
-				'help' => 'admin.f.user_defaults.keyboard_shortcuts_help'],
-			'compose_modal_height' => ['rule' => 'int:0:3000',
-				'label' => 'admin.f.user_defaults.compose_modal_height',
-				'help' => 'admin.f.user_defaults.compose_modal_height_help'],
-			'identity_modal_width' => ['rule' => 'int:0:3000',
-				'label' => 'admin.f.user_defaults.identity_modal_width',
-				'help' => 'admin.f.user_defaults.identity_modal_width_help'],
-			'identity_modal_height' => ['rule' => 'int:0:3000',
-				'label' => 'admin.f.user_defaults.identity_modal_height',
-				'help' => 'admin.f.user_defaults.identity_modal_height_help'],
-			'theme' => ['rule' => 'key', 'label' => 'settings.theme'],
-		];
+		return $this->userSettings()->defs();
 	}
 
 	/**
 	 * Validation non fatale d'une valeur de réglage utilisateur.
-	 * Retourne [accepté, valeur normalisée] :
-	 * - null en entrée = suppression de la clé (toujours accepté) ;
-	 * - theme : existence + autorisation (isSelectable, plus strict que 'key') ;
-	 * - clé sans règle (plugins via "settings.allowed") : scalaire accepté ;
-	 * - valeur non scalaire ou hors bornes : rejetée, jamais stockée.
+	 * Retourne [accepté, valeur normalisée] - voir Service\UserSettings::check.
 	 */
 	public function checkUserSetting(string $key, mixed $value): array
 	{
-		if ($value === null) {
-			return [true, null];
-		}
-		if ($key === 'theme') {
-			return $this->themes()->isSelectable((string) $value)
-				? [true, (string) $value] : [false, null];
-		}
-		$rule = $this->userSettingRules()[$key] ?? null;
-		if ($rule === null) {
-			return [is_scalar($value), $value];
-		}
-		return Rule::check($rule, $value);
+		return $this->userSettings()->check($key, $value);
+	}
+
+	/** Réglages utilisateur - instanciation paresseuse (lot 5, S1b). */
+	private function userSettings(): \MXWebMail\Service\UserSettings
+	{
+		return $this->userSettingsSvc ??= new \MXWebMail\Service\UserSettings(
+			$this->config,
+			fn() => $this->settings(),
+			fn() => $this->themes(),
+			fn() => $this->hooks()->collect('settings.allowed'));
 	}
 
 	// ─── Dispatch ───
