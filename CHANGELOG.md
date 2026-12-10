@@ -8,6 +8,10 @@ Catégories, dans l'ordre : `Sécurité`, `Ajouté`, `Modifié`, `Corrigé`, `Ob
 
 ## [Unreleased]
 
+### Modifié
+
+- Refactor interne : les réglages du panneau d'administration ne sont plus déclarés deux fois (liste des clés modifiables + schéma d'affichage) mais une seule fois dans la nouvelle déclaration Config\AdminSettings, dont dérivent la validation des écritures et le formulaire - l'ajout d'un réglage ne risque plus d'être affiché mais refusé, ou accepté mais invisible. Aucun changement de comportement ni d'API.
+
 ### Corrigé
 
 - Composition : la demande d'accusé de réception n'était jamais transmise au destinataire - l'en-tête `Disposition-Notification-To` (et sa variante `X-Confirm-Reading-To` honorée par Outlook/Thunderbird) est désormais réellement émis dans les messages envoyés.

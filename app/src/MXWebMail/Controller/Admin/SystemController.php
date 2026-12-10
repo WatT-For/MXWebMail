@@ -132,7 +132,7 @@ final class SystemController extends BaseController
 		$input = (array) $request->json();
 		$out = [];
 
-		foreach (self::EDITABLE as $key => $rule) {
+		foreach (\MXWebMail\Config\AdminSettings::editable() as $key => $rule) {
 			if (!array_key_exists($key, $input)) {
 				continue;
 			}
@@ -168,7 +168,7 @@ final class SystemController extends BaseController
 			}
 		}
 
-		foreach (self::SECTIONS + ['user_defaults' => $this->app->userSettingRules()]
+		foreach (\MXWebMail\Config\AdminSettings::configSections() + ['user_defaults' => $this->app->userSettingRules()]
 			as $section => $rules) {
 			$sub = [];
 			foreach ($rules as $key => $rule) {
@@ -468,168 +468,28 @@ final class SystemController extends BaseController
 			}
 			$defaultFields['user_defaults.' . $key] = $f + ['group' => 'defaults'];
 		}
-		return [
-			'general' => [
-				'title' => 'common.general',
-				'fields' => [
-					'app_name' => ['label' => 'admin.f.app_name', 'type' => 'string'],
-					'admin_path' => ['label' => 'admin.f.admin_path', 'type' => 'string',
-						'help' => 'admin.f.admin_path_help'],
-					'language' => ['label' => 'admin.f.language', 'type' => 'enum',
-						'options' => $langs, 'help' => 'admin.f.language_help'],
-					'session_lifetime' => ['label' => 'admin.f.session_lifetime', 'type' => 'integer'],
-					'remember_days' => ['label' => 'admin.f.remember_days', 'type' => 'integer'],
-					'maintenance' => ['label' => 'admin.f.maintenance', 'type' => 'bool',
-						'help' => 'admin.f.maintenance_help'],
-					'update.channel' => ['label' => 'admin.f.update_channel', 'type' => 'enum',
-						'options' => ['stable' => 'admin.channel_stable', 'beta' => 'admin.channel_beta'],
-						'help' => 'admin.f.update_channel_help'],
-				],
-			],
-			'domains' => [
-				'title' => 'admin.domains',
-				'help' => 'admin.domains_help',
-				'fields' => [
-					// enum sans options : la liste est alimentée côté JS
-					// depuis les domaines de la table (voir admin.js).
-					'default_domain' => ['label' => 'admin.f.default_domain', 'type' => 'enum',
-						'options' => [], 'help' => 'admin.f.default_domain_help'],
-					'restrict_domains' => ['label' => 'admin.f.restrict_domains', 'type' => 'bool',
-						'help' => 'admin.f.restrict_domains_help'],
-					'autodetect.enabled' => ['label' => 'admin.f.autodetect_enabled', 'type' => 'bool',
-						'help' => 'admin.f.autodetect_enabled_help'],
-					'autodetect.use_ispdb' => ['label' => 'admin.f.autodetect_use_ispdb', 'type' => 'bool',
-						'help' => 'admin.f.autodetect_use_ispdb_help'],
-					'autodetect.probe' => ['label' => 'admin.f.autodetect_probe', 'type' => 'bool',
-						'help' => 'admin.f.autodetect_probe_help'],
-
-				],
-			],
-			'database' => [
-				'title' => 'admin.db_title',
-				'help' => 'admin.db_help',
-				'fields' => [
-					'db_driver' => ['label' => 'admin.f.db_driver', 'type' => 'enum', 'options' => ['sqlite' => 'SQLite', 'mysql' => 'MariaDB / MySQL']],
-					'db_host' => ['label' => 'admin.f.db_host', 'type' => 'string',
-						'help' => 'admin.f.db_host_help'],
-					'db_port' => ['label' => 'admin.f.db_port', 'type' => 'integer'],
-					'db_name' => ['label' => 'admin.f.db_name', 'type' => 'string'],
-					'db_user' => ['label' => 'admin.f.db_user', 'type' => 'string'],
-					'db_pass' => ['label' => 'admin.f.db_pass', 'type' => 'password'],
-				],
-			],
-			'features' => [
-				'title' => 'admin.features',
-				'fields' => [
-					'image_proxy' => ['label' => 'admin.f.image_proxy', 'type' => 'bool',
-						'help' => 'admin.f.image_proxy_help', 'group' => 'features'],
-					'image_proxy_allowlist' => ['label' => 'admin.f.image_proxy_allowlist', 'type' => 'string',
-						'help' => 'admin.f.image_proxy_allowlist_help', 'group' => 'features'],
-					'attachment_max_size' => ['label' => 'admin.f.attachment_max_size', 'type' => 'integer',
-						'help' => 'admin.f.attachment_max_size_help', 'group' => 'features'],
-					'attachments_max_total' => ['label' => 'admin.f.attachments_max_total', 'type' => 'integer',
-						'help' => 'admin.f.attachments_max_total_help', 'group' => 'features'],
-					'contacts_enable' => ['label' => 'admin.f.contacts_enable', 'type' => 'bool', 'group' => 'features'],
-					'contacts_suggestions_limit' => ['label' => 'admin.f.contacts_suggestions_limit', 'type' => 'integer', 'group' => 'features'],
-					'allow_additional_accounts' => ['label' => 'admin.f.allow_additional_accounts', 'type' => 'bool', 'group' => 'features'],
-					'allow_additional_identities' => ['label' => 'admin.f.allow_additional_identities', 'type' => 'bool', 'group' => 'features'],
-					'popup_identity' => ['label' => 'admin.f.popup_identity', 'type' => 'bool',
-						'help' => 'admin.f.popup_identity_help', 'group' => 'features'],
-					'dangerous_actions' => ['label' => 'admin.f.dangerous_actions', 'type' => 'bool',
-						'help' => 'admin.f.dangerous_actions_help', 'group' => 'features'],
-					...$defaultFields,
-				],
-			],
-			'security' => [
-				'title' => 'admin.security',
-				'fields' => [
-					'admin_user' => ['label' => 'admin.f.admin_user', 'type' => 'string', 'group' => 'account'],
-					// TOTP admin : provisionné via le plugin two-factor-auth
-					// (sous-onglet dédié de cette page, API /api/admin/plugin/*).
-					'admin_ip_allowlist' => ['label' => 'admin.f.admin_ip_allowlist', 'type' => 'string',
-						'help' => 'admin.f.admin_ip_allowlist_help', 'group' => 'access'],
-					'login_max_attempts' => ['label' => 'admin.f.login_max_attempts', 'type' => 'integer', 'group' => 'access'],
-					'login_lock_seconds' => ['label' => 'admin.f.login_lock_seconds', 'type' => 'integer', 'group' => 'access'],
-					'trusted_proxies' => ['label' => 'admin.f.trusted_proxies', 'type' => 'string',
-						'help' => 'admin.f.trusted_proxies_help', 'group' => 'access'],
-					'force_https' => ['label' => 'admin.f.force_https', 'type' => 'bool', 'group' => 'headers'],
-					'hsts' => ['label' => 'admin.f.hsts', 'type' => 'bool',
-						'help' => 'admin.f.hsts_help', 'group' => 'headers'],
-					'cookie_samesite' => ['label' => 'admin.f.cookie_samesite', 'type' => 'enum', 'group' => 'headers',
-						'options' => ['Strict' => 'Strict', 'Lax' => 'Lax', 'None' => 'admin.samesite_https'],
-						'help' => 'admin.f.cookie_samesite_help'],
-					'csp_extra' => ['label' => 'admin.f.csp_extra', 'type' => 'string',
-						'help' => 'admin.f.csp_extra_help', 'group' => 'headers'],
-					'secfetch_allow' => ['label' => 'admin.f.secfetch_allow', 'type' => 'string',
-						'help' => 'admin.f.secfetch_allow_help', 'group' => 'headers'],
-					'ssl.verify_certificate' => ['label' => 'admin.f.ssl.verify_certificate', 'type' => 'bool',
-						'help' => 'admin.f.ssl.verify_certificate_help', 'group' => 'tls'],
-					'ssl.allow_self_signed' => ['label' => 'admin.f.ssl.allow_self_signed', 'type' => 'bool',
-						'help' => 'admin.f.ssl.allow_self_signed_help', 'group' => 'tls'],
-					'ssl.cafile' => ['label' => 'admin.f.ssl.cafile', 'type' => 'string',
-						'help' => 'admin.f.ssl.cafile_help', 'group' => 'tls'],
-					'ssl.capath' => ['label' => 'admin.f.ssl.capath', 'type' => 'string',
-						'help' => 'admin.f.ssl.capath_help', 'group' => 'tls'],
-					'ssl.security_level' => ['label' => 'admin.f.ssl.security_level', 'type' => 'integer',
-						'help' => 'admin.f.ssl.security_level_help', 'group' => 'tls'],
-					'ssl.local_cert' => ['label' => 'admin.f.ssl.local_cert', 'type' => 'string',
-						'help' => 'admin.f.ssl.local_cert_help', 'group' => 'tls'],
-					'ssl.disable_compression' => ['label' => 'admin.f.ssl.disable_compression', 'type' => 'bool',
-						'help' => 'admin.f.ssl.disable_compression_help', 'group' => 'tls'],
-				],
-			],
-			'logs' => [
-				'title' => 'admin.logs',
-				'fields' => [
-					'debug' => ['label' => 'admin.f.debug', 'type' => 'bool',
-						'help' => 'admin.f.debug_help'],
-					'logs.enabled' => ['label' => 'admin.f.logs.enabled', 'type' => 'bool'],
-					'logs.level' => ['label' => 'admin.f.logs.level', 'type' => 'enum', 'options' => [
-						'7' => 'DEBUG', '6' => 'INFO', '5' => 'NOTICE',
-						'4' => 'WARNING', '3' => 'ERROR', '2' => 'CRITICAL',
-					]],
-					'logs.syslog' => ['label' => 'admin.f.logs.syslog', 'type' => 'bool',
-						'help' => 'admin.f.logs.syslog_help'],
-					'logs.time_zone' => ['label' => 'admin.f.logs.time_zone', 'type' => 'string',
-						'help' => 'admin.f.logs.time_zone_help'],
-					'auth_logging' => ['label' => 'admin.f.auth_logging', 'type' => 'bool',
-						'help' => 'admin.f.auth_logging_help'],
-					'auth_logging_filename' => ['label' => 'admin.f.auth_logging_filename', 'type' => 'string',
-						'help' => 'admin.f.auth_logging_filename_help'],
-					'auth_logging_format' => ['label' => 'admin.f.auth_logging_format', 'type' => 'string',
-						'help' => 'admin.f.auth_logging_format_help'],
-					'labs.smtp_show_server_errors' => ['label' => 'admin.f.labs.smtp_show_server_errors', 'type' => 'bool',
-						'help' => 'admin.f.labs.smtp_show_server_errors_help'],
-				],
-			],
-			'performance' => [
-				'title' => 'admin.performance',
-				'fields' => [
-					'http.gzip' => ['label' => 'admin.f.http.gzip', 'type' => 'bool',
-						'help' => 'admin.f.http.gzip_help', 'group' => 'http'],
-					'http.gzip_level' => ['label' => 'admin.f.http.gzip_level', 'type' => 'integer',
-						'help' => 'admin.f.http.gzip_level_help', 'group' => 'http'],
-					'http.gzip_min_size' => ['label' => 'admin.f.http.gzip_min_size', 'type' => 'integer',
-						'help' => 'admin.f.http.gzip_min_size_help', 'group' => 'http'],
-					'http.etag' => ['label' => 'admin.f.http.etag', 'type' => 'bool',
-						'help' => 'admin.f.http.etag_help', 'group' => 'http'],
-					'http.assets_ttl' => ['label' => 'admin.f.http.assets_ttl', 'type' => 'integer',
-						'help' => 'admin.f.http.assets_ttl_help', 'group' => 'http'],
-					'http.favicon_ttl' => ['label' => 'admin.f.http.favicon_ttl', 'type' => 'integer',
-						'help' => 'admin.f.http.favicon_ttl_help', 'group' => 'http'],
-					'http.proxy_ttl' => ['label' => 'admin.f.http.proxy_ttl', 'type' => 'integer',
-						'help' => 'admin.f.http.proxy_ttl_help', 'group' => 'http'],
-					'cache.enabled' => ['label' => 'admin.f.cache.enabled', 'type' => 'bool',
-						'help' => 'admin.f.cache.enabled_help', 'group' => 'cache'],
-					'cache.domain_detect_ttl' => ['label' => 'admin.f.cache.domain_detect_ttl', 'type' => 'integer',
-						'help' => 'admin.f.cache.domain_detect_ttl_help', 'group' => 'cache'],
-					'cache.update_ttl' => ['label' => 'admin.f.cache.update_ttl', 'type' => 'integer',
-						'help' => 'admin.f.cache.update_ttl_help', 'group' => 'cache'],
-					'cache.gc_hours' => ['label' => 'admin.f.cache.gc_hours', 'type' => 'integer',
-						'help' => 'admin.f.cache.gc_hours_help', 'group' => 'cache'],
-				],
-			],
-		];
+		// Projection de la déclaration unique Config\AdminSettings : les clés
+		// '_' portent la règle et la section, le reste passe verbatim - dans
+		// l'ordre exact déclaré, qui est celui du rendu (contrat de fixture).
+		$schema = [];
+		foreach (\MXWebMail\Config\AdminSettings::uiSections() as $sec => $meta) {
+			$schema[$sec] = $meta + ['fields' => []];
+		}
+		foreach (\MXWebMail\Config\AdminSettings::fields() as $path => $def) {
+			$sec = $def['_section'];
+			if ($path === 'user_defaults.*') {
+				foreach ($defaultFields as $k => $f) {
+					$schema[$sec]['fields'][$k] = $f;
+				}
+				continue;
+			}
+			unset($def['_rule'], $def['_section']);
+			if (($def['options'] ?? null) === '@languages') {
+				$def['options'] = $langs;
+			}
+			$schema[$sec]['fields'][$path] = $def;
+		}
+		return $schema;
 	}
 
 	/**

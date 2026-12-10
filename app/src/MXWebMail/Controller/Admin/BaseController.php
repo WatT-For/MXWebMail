@@ -114,56 +114,13 @@ abstract class BaseController extends \MXWebMail\Controller\BaseController
 		return $v;
 	}
 
-	protected const EDITABLE = [
-		'app_name' => 'str', 'default_domain' => 'str', 'admin_path' => 'key',
-		'language' => 'str',
-		'maintenance' => 'bool', 'session_lifetime' => 'int:0:720',
-		'remember_days' => 'int:1:365',
-		'restrict_domains' => 'bool',
-		'admin_user' => 'str',
-		'login_max_attempts' => 'int:1:50', 'login_lock_seconds' => 'int:30:86400',
-		'admin_ip_allowlist' => 'csv_ip', 'trusted_proxies' => 'csv_ip',
-		'force_https' => 'bool', 'hsts' => 'bool',
-		'cookie_samesite' => 'enum:Strict,Lax,None',
-		'csp_extra' => 'str', 'secfetch_allow' => 'str',
-		'image_proxy' => 'bool', 'image_proxy_allowlist' => 'csv_domain',
-		'attachment_max_size' => 'int:1:100',
-		'attachments_max_total' => 'int:1:1024',
-		'contacts_enable' => 'bool', 'contacts_suggestions_limit' => 'int:1:100',
-		'allow_additional_accounts' => 'bool', 'allow_additional_identities' => 'bool',
-		'popup_identity' => 'bool', 'dangerous_actions' => 'bool',
-		'auth_logging' => 'bool', 'auth_logging_filename' => 'filename',
-		'auth_logging_format' => 'str',
-		'debug' => 'bool',
-	];
+	// Les règles d'écriture des réglages admin vivent désormais dans la
+	// déclaration unique Config\AdminSettings (lot 3, O1) : editable() et
+	// configSections() en dérivent, le schéma UI aussi - plus de double
+	// déclaration. 'user_defaults' n'y est pas non plus : ses règles vivent
+	// dans App::userSettingRules() (partagées avec les écritures par
+	// utilisateur) et sont injectées dans settingsSet().
 
-	protected const SECTIONS = [
-		'ssl' => [
-			'verify_certificate' => 'bool', 'allow_self_signed' => 'bool',
-			'cafile' => 'str', 'capath' => 'str', 'local_cert' => 'str',
-			'disable_compression' => 'bool', 'security_level' => 'int:0:5',
-		],
-		'logs' => ['enabled' => 'bool', 'level' => 'int:0:7',
-			'syslog' => 'bool', 'time_zone' => 'tz'],
-		'labs' => ['smtp_show_server_errors' => 'bool'],
-		// repo (fallback dev), token et manifest_url volontairement absents :
-		// config.php uniquement, jamais modifiables via l'API admin
-		'update' => ['channel' => 'enum:stable,beta'],
-		'autodetect' => ['enabled' => 'bool', 'use_ispdb' => 'bool', 'probe' => 'bool'],
-		'http' => [
-			'gzip' => 'bool', 'gzip_level' => 'int:1:9',
-			'gzip_min_size' => 'int:0:1048576', 'etag' => 'bool',
-			'assets_ttl' => 'int:0:31536000', 'favicon_ttl' => 'int:0:31536000',
-			'proxy_ttl' => 'int:0:604800',
-		],
-		'cache' => [
-			'enabled' => 'bool', 'domain_detect_ttl' => 'int:60:604800',
-			'update_ttl' => 'int:60:86400', 'gc_hours' => 'int:0:720',
-		],
-		// 'user_defaults' n'est pas ici : ses règles vivent dans
-		// App::userSettingRules() (partagées avec les écritures par
-		// utilisateur) et sont injectées dans settingsSet().
-	];
 	/**
 	 * Schéma des réglages utilisateur (table user_settings), clés plates.
 	 * Source unique : la section "Valeurs par défaut" du panneau global
