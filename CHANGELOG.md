@@ -10,6 +10,7 @@ Catégories, dans l'ordre : `Sécurité`, `Ajouté`, `Modifié`, `Corrigé`, `Ob
 
 ### Corrigé
 
+- Contacts : l'import et le re-import de gros carnets ne balayent plus toute la table des adresses à chaque email recherché - un index insensible à la casse est ajouté aux bases contacts par utilisateur ; au benchmark local, 5000 contacts passent d'environ 6,0 s à 0,3-0,4 s par import.
 - Sécurité : le cache disque du proxy d'images ne fonctionnait jamais (la clé de cache était écrasée par la dernière ligne d'en-tête de la réponse) - pire, un serveur d'images hostile pouvait influencer le chemin d'écriture du cache. Correction immédiate ; le cache est désormais effectif.
 
 ### Modifié

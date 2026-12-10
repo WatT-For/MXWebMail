@@ -504,6 +504,13 @@ final class Database
 			'CREATE INDEX IF NOT EXISTS ce_contact ON contact_emails(contact_id)',
 			'CREATE INDEX IF NOT EXISTS c_source   ON contacts(source)',
 		],
+
+		// Recherche/insertion dédupliquée insensible à la casse : l'index
+		// binaire ce_email ne peut pas servir les prédicats COLLATE NOCASE,
+		// ce qui rendait l'import quadratique sur les gros carnets.
+		2 => [
+			'CREATE INDEX IF NOT EXISTS ce_email_nocase ON contact_emails(email COLLATE NOCASE)',
+		],
 		];
 	}
 }
