@@ -6,9 +6,13 @@ import { toast } from '../ui/toast.js';
 import { bindAll } from '../ui/bind-all.js';
 import { debounce } from '../ui/debounce.js';
 import { t } from '../i18n.js';
-import { oauthAppFields } from '../ui/oauth.js';
-import { textToHtml, formatTs } from '../ui/format.js';
+import { textToHtml } from '../ui/format.js';
 import { parseMarker, FIELDS, OPS, ACTIONS, TEMPLATES, templateRules } from '../filters.js';
+
+import { fmtTs, loadSessions, agentInfo, showSession, deleteSession, revokeOtherSessions } from './settings/sessions.js';
+import { loadResponses, editResponse, saveResponse, deleteResponse } from './settings/responses.js';
+import { loadPgpKeys, savePgpKey, deletePgpKey } from './settings/pgp.js';
+import { loadOauthApps, oauthProviderLabel, addOauthApp, editOauthApp, deleteOauthApp } from './settings/oauth.js';
 
 // Rôles de dossiers système assignables par l'utilisateur (INBOX exclu :
 // nom réservé par le protocole IMAP, toujours la boîte de réception).
@@ -677,57 +681,6 @@ export class SettingsVM {
 
 	// ─── Sessions ───
 
-	fmtTs(ts) {
-		return formatTs(ts, this.app.lang);
-	}
-
-	loadSessions() {
-		return this.loadOnce('sessions', async () => {
-			this.sessions(await api.get('/sessions').catch(() => []));
-		});
-	}
-
-	/** Résumé "Navigateur · OS" d'un User-Agent (parse léger, affichage). */
-	agentInfo(ua) {
-		ua = String(ua || '');
-		if (!ua) { return '-'; }
-		const has = (re) => re.test(ua);
-		// Ordre significatif : les UA Chrome/Edge/Opera contiennent aussi "Safari".
-		const browser = has(/Edg(e|A|iOS)?\//) ? 'Edge'
-			: has(/OPR\/|Opera/) ? 'Opera'
-			: has(/Firefox\//) ? 'Firefox'
-			: has(/Chrom(e|ium)\//) ? 'Chrome'
-			: has(/Safari\//) ? 'Safari'
-			: has(/MSIE |Trident\//) ? 'IE' : '';
-		const os = has(/Windows NT/) ? 'Windows'
-			: has(/Android/) ? 'Android'
-			: has(/iPhone|iPad|CPU OS/) ? 'iOS'
-			: has(/Mac OS X/) ? 'macOS'
-			: has(/CrOS/) ? 'ChromeOS'
-			: has(/Linux/) ? 'Linux' : '';
-		const label = [browser, os].filter(Boolean).join(' · ');
-		return label || (ua.length > 60 ? ua.slice(0, 57) + '…' : ua);
-	}
-
-	showSession(s) {
-		this.sessionDetail(s);
-		this.sessionModal?.show();
-	}
-
-	async deleteSession(s) {
-		if (!(await dialog.confirmDanger(t('settings.session_delete_confirm')))) { return; }
-		await api.post(`/sessions/${s.id}/delete`);
-		this.sessions.remove(s);
-		if (this.sessionDetail() === s) { this.sessionModal?.hide(); }
-	}
-
-	async revokeOtherSessions() {
-		if (!(await dialog.confirmDanger(t('settings.sessions_revoke_confirm')))) { return; }
-		await api.post('/sessions/revoke-others');
-		this._loaded.sessions = false;
-		await this.loadSessions();
-	}
-
 	async saveNotifyFolders() {
 		const names = this.notifyChecks()
 			.filter(r => !r.isInbox && r.checked())
@@ -806,35 +759,6 @@ export class SettingsVM {
 			// repli sur l'email du compte, adresses hors whitelist purgées).
 			await this.loadVacation();
 		} catch (e) { this.filtersError(e.message); }
-	}
-
-	// ─── Réponses types ───
-
-	loadResponses() {
-		return this.loadOnce('responses',
-			async () => this.responses(await api.get('/responses')));
-	}
-
-	editResponse(r) {
-		this.editingResponse(r
-			? { id: r.id, name: ko.observable(r.name), body: ko.observable(r.body) }
-			: { id: 0, name: ko.observable(''), body: ko.observable('') });
-	}
-
-	async saveResponse() {
-		const r = this.editingResponse();
-		await api.post('/responses', { id: r.id, name: r.name(), body: r.body() });
-		this.editingResponse(null);
-		this._loaded.responses = false;
-		this.loadResponses();
-		this.saved(true);
-	}
-
-	async deleteResponse(r) {
-		if (!(await dialog.confirmDanger(t('settings.responses_delete', { name: r.name })))) { return; }
-		await api.post(`/responses/${r.id}/delete`);
-		this._loaded.responses = false;
-		this.loadResponses();
 	}
 
 	// Règle KO = observables {match, conditions, actions} ; sérialisée en doc
@@ -997,76 +921,13 @@ export class SettingsVM {
 		}
 	}
 
-	// ─── OpenPGP ───
-
-	loadPgpKeys() {
-		return this.loadOnce('pgp', async () => {
-			this.pgpKeys(await api.get('/pgp/keys').catch(() => []));
-		});
-	}
-
-	async savePgpKey() {
-		await api.post('/pgp/keys', {
-			email: this.pgpEmail(),
-			armored: this.pgpArmored(),
-			private: this.pgpPrivate(),
-		});
-		this.pgpArmored('');
-		this._loaded.pgp = false;
-		await this.loadPgpKeys();
-		location.hash = '#/@settings/pgp/keys';
-	}
-
-	async deletePgpKey(k) {
-		if (!(await dialog.confirmDanger(t('settings.delete_pgp_key', { email: k.email })))) { return; }
-		await api.post(`/pgp/keys/${k.id}/delete`);
-		this._loaded.pgp = false;
-		await this.loadPgpKeys();
-	}
-
-	// ─── Applications OAuth2 ───
-
-	loadOauthApps() {
-		return this.loadOnce('oauthApps', async () => {
-			const d = await api.get('/oauth/apps');
-			this.oauthApps(d.apps || []);
-			this.oauthProviders(d.providers || []);
-			this.oauthProviderLabels(d.labels || {});
-			this.oauthRedirectUri(d.redirect_uri || '');
-		});
-	}
-
-	oauthProviderLabel(p) {
-		return this.oauthProviderLabels()[p] || p;
-	}
-
-	async addOauthApp() {
-		const taken = new Set(this.oauthApps().map(a => a.provider));
-		const items = this.oauthProviders().filter(p => !taken.has(p))
-			.map(p => ({ label: this.oauthProviderLabel(p), value: p }));
-		if (!items.length) { return; }
-		const provider = await dialog.pick(items, { title: t('settings.oauth_apps') });
-		if (!provider) { return; }
-		await this.editOauthApp({ provider, client_id: '', tenant: '' });
-	}
-
-	async editOauthApp(a) {
-		const v = await dialog.form({
-			title: this.oauthProviderLabel(a.provider),
-			message: t('settings.oauth_redirect_uri') + ' : ' + this.oauthRedirectUri(),
-			fields: oauthAppFields(a.provider, a), okLabel: t('common.save'),
-		});
-		if (v === null) { return; }
-		await api.post('/oauth/apps', { provider: a.provider, ...v });
-		this._loaded.oauthApps = false;
-		this.loadOauthApps();
-	}
-
-	async deleteOauthApp(a) {
-		if (!(await dialog.confirmDanger(t('settings.oauth_delete_confirm',
-				{ provider: this.oauthProviderLabel(a.provider), n: a.accounts })))) { return; }
-		await api.post('/oauth/apps/delete', { provider: a.provider });
-		this._loaded.oauthApps = false;
-		this.loadOauthApps();
-	}
 }
+
+// Façade stable : les modules extraits exposent leurs fonctions sur le même
+// prototype, donc les templates et $root.settings.* restent strictement inchangés.
+Object.assign(SettingsVM.prototype, {
+	fmtTs, loadSessions, agentInfo, showSession, deleteSession, revokeOtherSessions,
+	loadResponses, editResponse, saveResponse, deleteResponse,
+	loadPgpKeys, savePgpKey, deletePgpKey,
+	loadOauthApps, oauthProviderLabel, addOauthApp, editOauthApp, deleteOauthApp,
+});
