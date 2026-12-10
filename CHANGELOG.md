@@ -14,6 +14,7 @@ Catégories, dans l'ordre : `Sécurité`, `Ajouté`, `Modifié`, `Corrigé`, `Ob
 
 ### Modifié
 
+- Refactor interne : la gestion des dossiers IMAP (liste et cache par compte, rôles spéciaux avec repli contrôlé, actions, préférences utilisateur, quota et ACL) est extraite de MailService vers le service dédié FolderService - signatures publiques inchangées ; comportement vérifié par comparaison JSON byte à byte, actions et préférences live auto-netoyantes, ACL et restauration du dernier dossier sur les instances MariaDB et SQLite.
 - Refactor interne : la gestion ManageSieve (connexion, mapping des erreurs NO/BAD, scripts de filtres et répondeur d'absence) est extraite de MailService vers le service dédié SieveService - signatures publiques inchangées ; comportement vérifié sur serveur ManageSieve réel (erreurs 404/400, gabarit Anti-spam, vacation) sur les instances MariaDB et SQLite.
 - Refactor interne : l'expédition SMTP (envoi composé, copie Sent, bounce Resent-*, dialogue MAIL FROM/RCPT TO/DATA et canonicalisation des en-têtes) est extraite de MailService vers le service dédié SmtpSender - comportement vérifié par envoi réel, roundtrip brouillon et bounce sur les instances MariaDB et SQLite.
 - Refactor interne : la sérialisation des messages IMAP vers les payloads JSON (métadonnées de liste, corps, pièces jointes, List-Unsubscribe) est extraite de MailService vers le nouveau service pur MessagePresenter - comportement vérifié strictement identique byte à byte sur l'instance.
