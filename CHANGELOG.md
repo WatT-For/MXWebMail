@@ -10,6 +10,7 @@ Catégories, dans l'ordre : `Sécurité`, `Ajouté`, `Modifié`, `Corrigé`, `Ob
 
 ### Modifié
 
+- Refactor interne : le template d'administration (admin.php, 1092 lignes) est découpé de la même façon (sections par onglet, modales, gabarit de champ générique) - HTML servi vérifié identique byte à byte sur l'instance.
 - Refactor interne : le template de la page principale (app.php, 1660 lignes) est découpé en partials réutilisant le mécanisme d'héritage des thèmes (colonnes dossiers/liste/lecture, onglets de réglages individuels, modales) - le HTML servi est strictement identique (vérifié byte à byte sur l'instance) et les thèmes enfants peuvent désormais surcharger un seul bloc au lieu de toute la page.
 
 - Refactor interne : le pipeline de rendu HTML des messages (assainissement par allowlist, namespacing des styles, réécriture des images cid/distantes) est extrait du viewmodel de lecture en trois modules purs testables (mail/html-sanitizer, mail/image-refs, mail/body-renderer) - couverts par un nouveau test jsdom de 32 cas ; aucun changement de rendu ni de comportement.
