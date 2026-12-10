@@ -385,6 +385,18 @@ final class App
 		return $this->updater ??= new \MXWebMail\Service\UpdateService($this);
 	}
 
+	/** Stockage des PJ temporaires de composition (tokens attach_*). */
+	public function tmpUploads(): \MXWebMail\Service\TmpUploads
+	{
+		return $this->tmpUploads ??= new \MXWebMail\Service\TmpUploads($this);
+	}
+
+	/** Constructeur du Mime\Message d'envoi/brouillon (entrée normalisée). */
+	public function composeBuilder(): \MXWebMail\Service\ComposeMessageBuilder
+	{
+		return $this->composeBuilder ??= new \MXWebMail\Service\ComposeMessageBuilder($this);
+	}
+
 	/**
 	 * Copie de fichiers d'une mise à jour en cours (flag UpdateService).
 	 * Expire après 15 min : un apply mort ne laisse pas l'app bloquée.
