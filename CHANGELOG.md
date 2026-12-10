@@ -14,6 +14,7 @@ Catégories, dans l'ordre : `Sécurité`, `Ajouté`, `Modifié`, `Corrigé`, `Ob
 
 ### Modifié
 
+- Refactor interne : la sérialisation des messages IMAP vers les payloads JSON (métadonnées de liste, corps, pièces jointes, List-Unsubscribe) est extraite de MailService vers le nouveau service pur MessagePresenter - comportement vérifié strictement identique byte à byte sur l'instance.
 - Refactor interne : nouveau service HTTP sortant unifié (validation anti-SSRF revérifiée à chaque redirection, allowlist, limite de taille, règles de méthode 301/307, transports en cascade) - la boucle de redirection du désabonnement en un clic lui est déléguée ; couvert par une matrice de tests dédiée sur serveur local éphémère.
 - Refactor interne : la migration des contacts legacy (base globale vers fichiers par utilisateur) est extraite vers un repository dédié - migration vérifiée à l'identique par le test dédié.
 - Refactor interne : les réglages utilisateur (whitelist, validation, écriture) sont extraits vers un service dédié - le schéma du panneau admin est strictement identique (fixtures inchangées).
