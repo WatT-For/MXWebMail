@@ -11,6 +11,7 @@ Catégories, dans l'ordre : `Sécurité`, `Ajouté`, `Modifié`, `Corrigé`, `Ob
 ### Modifié
 
 - Refactor interne : les réglages du panneau d'administration ne sont plus déclarés deux fois (liste des clés modifiables + schéma d'affichage) mais une seule fois dans la nouvelle déclaration Config\AdminSettings, dont dérivent la validation des écritures et le formulaire - l'ajout d'un réglage ne risque plus d'être affiché mais refusé, ou accepté mais invisible. Aucun changement de comportement ni d'API.
+- Refactor interne : la validation des réglages de plugins et de thèmes (config.schema.json) n'est plus dupliquée en deux copies divergentes mais partagée dans Validation/SchemaValue, avec deux politiques qui reprennent exactement les comportements existants - aucun changement de validation ni d'API.
 
 ### Corrigé
 

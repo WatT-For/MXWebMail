@@ -391,25 +391,15 @@ JS;
 
 	private function coerce(mixed $value, array $f, string $key = ''): mixed
 	{
-		return match ($f['type'] ?? 'string') {
-			'bool'    => is_scalar($value) ? (bool) $value : throw new \RuntimeException(
-				$this->app->locale()->t('errors.invalid_value', ['key' => $key ?: 'bool']), 400),
-			'integer' => is_scalar($value) ? (int) $value : throw new \RuntimeException(
-				$this->app->locale()->t('errors.invalid_value', ['key' => $key ?: 'integer']), 400),
-			'number'  => is_scalar($value) ? (float) $value : throw new \RuntimeException(
-				$this->app->locale()->t('errors.invalid_value', ['key' => $key ?: 'number']), 400),
-			// ''/null accepté : champ vidé = retour au défaut (couleurs claires)
-			// ou à la teinte automatique (clés *_dark)
-			'color'   => \MXWebMail\Validation\Rule::hexColor($value)
-				?? throw new \RuntimeException(
-					$this->app->locale()->t('errors.invalid_value', ['key' => $key ?: 'color']), 400),
-			'enum'    => in_array($value, array_keys((array) ($f['options'] ?? [])), true)
-				? $value : throw new \RuntimeException(
-					$this->app->locale()->t('errors.invalid_value', ['key' => $key ?: 'enum']), 400),
-			default   => is_scalar($value) || $value === null ? (string) $value
-				: throw new \RuntimeException(
-					$this->app->locale()->t('errors.invalid_value', ['key' => $key ?: 'string']), 400),
-		};
+		// ''/null accepté pour les couleurs : champ vidé = retour au défaut
+		// (couleurs claires) ou à la teinte automatique (clés *_dark)
+		[$ok, $out] = \MXWebMail\Validation\SchemaValue::coerce('theme', $value, $f);
+		if (!$ok) {
+			throw new \RuntimeException(
+				$this->app->locale()->t('errors.invalid_value',
+					['key' => $key ?: ($f['type'] ?? 'string')]), 400);
+		}
+		return $out;
 	}
 
 	private function hexToRgb(string $hex): string

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace MXWebMail\Controller\Admin;
 use MXWebMail\Http\JsonResponse;
 use MXWebMail\Http\Request;
-use MXWebMail\Validation\Rule;
+use MXWebMail\Validation\SchemaValue;
 use MXWebMail\UserFacingException;
 
 
@@ -105,24 +105,10 @@ final class PluginsController extends BaseController
 
 	private function coercePluginValue(string $key, mixed $v, array $def): mixed
 	{
-		$fail = fn() => throw new UserFacingException($this->t('errors.invalid_value', ['key' => $key]), 400, jsonCode: 'validation');
-		$type = $def['type'] ?? 'string';
-		if ($type === 'enum') {
-			if (!is_scalar($v)) { return $fail(); }
-			$opts = (array) ($def['options'] ?? []);
-			return array_key_exists((string) $v, $opts) || in_array((string) $v, $opts, true)
-				? (string) $v : $fail();
+		[$ok, $out] = SchemaValue::coerce('plugin', $v, $def);
+		if (!$ok) {
+			throw new UserFacingException($this->t('errors.invalid_value', ['key' => $key]), 400, jsonCode: 'validation');
 		}
-		return match ($type) {
-			'bool' => is_scalar($v) ? (int) filter_var($v, FILTER_VALIDATE_BOOL) : $fail(),
-			// ''/null accepté : champ vidé = retour au défaut/repli du plugin
-			'color' => Rule::hexColor($v) ?? $fail(),
-			'integer' => Rule::intRange($v, PHP_INT_MIN, PHP_INT_MAX) ?? $fail(),
-			'number' => is_numeric($v) ? (float) $v : $fail(),
-			'list' => is_array($v)
-				? implode(', ', array_filter(array_map('trim', array_map('strval', $v))))
-				: Rule::str($v, 8192) ?? $fail(),
-			default => Rule::str($v, 4096) ?? $fail(),
-		};
+		return $out;
 	}
 }
