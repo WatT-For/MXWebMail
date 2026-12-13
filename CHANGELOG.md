@@ -8,10 +8,11 @@ Catégories, dans l'ordre : `Sécurité`, `Ajouté`, `Modifié`, `Corrigé`, `Ob
 
 ## [Unreleased]
 
-### Corrigé
+## [0.56.0] - 2026-12-13
 
-- Contacts : l'import et le re-import de gros carnets ne balayent plus toute la table des adresses à chaque email recherché - un index insensible à la casse est ajouté aux bases contacts par utilisateur ; au benchmark local, 5000 contacts passent d'environ 6,0 s à 0,3-0,4 s par import.
-- Sécurité : le cache disque du proxy d'images ne fonctionnait jamais (la clé de cache était écrasée par la dernière ligne d'en-tête de la réponse) - pire, un serveur d'images hostile pouvait influencer le chemin d'écriture du cache. Correction immédiate ; le cache est désormais effectif.
+### Sécurité
+
+- Le cache disque du proxy d'images ne fonctionnait jamais (la clé de cache était écrasée par la dernière ligne d'en-tête de la réponse) - pire, un serveur d'images hostile pouvait influencer le chemin d'écriture du cache. Correction immédiate ; le cache est désormais effectif.
 
 ### Modifié
 
@@ -30,26 +31,21 @@ Catégories, dans l'ordre : `Sécurité`, `Ajouté`, `Modifié`, `Corrigé`, `Ob
 - Refactor interne : la journalisation (app.log / auth.log / rotation) est extraite du conteneur applicatif vers un service dédié - comportement strictement identique, les plugins continuent d'utiliser la même API.
 - Refactor interne : le template d'administration (admin.php, 1092 lignes) est découpé de la même façon (sections par onglet, modales, gabarit de champ générique) - HTML servi vérifié identique byte à byte sur l'instance.
 - Refactor interne : le template de la page principale (app.php, 1660 lignes) est découpé en partials réutilisant le mécanisme d'héritage des thèmes (colonnes dossiers/liste/lecture, onglets de réglages individuels, modales) - le HTML servi est strictement identique (vérifié byte à byte sur l'instance) et les thèmes enfants peuvent désormais surcharger un seul bloc au lieu de toute la page.
-
 - Refactor interne : le pipeline de rendu HTML des messages (assainissement par allowlist, namespacing des styles, réécriture des images cid/distantes) est extrait du viewmodel de lecture en trois modules purs testables (mail/html-sanitizer, mail/image-refs, mail/body-renderer) - couverts par un nouveau test jsdom de 32 cas ; aucun changement de rendu ni de comportement.
-
 - Refactor interne : les réglages du panneau d'administration ne sont plus déclarés deux fois (liste des clés modifiables + schéma d'affichage) mais une seule fois dans la nouvelle déclaration Config\AdminSettings, dont dérivent la validation des écritures et le formulaire - l'ajout d'un réglage ne risque plus d'être affiché mais refusé, ou accepté mais invisible. Aucun changement de comportement ni d'API.
 - Refactor interne : la validation des réglages de plugins et de thèmes (config.schema.json) n'est plus dupliquée en deux copies divergentes mais partagée dans Validation/SchemaValue, avec deux politiques qui reprennent exactement les comportements existants - aucun changement de validation ni d'API.
 - Standardisation interne : les clés de réglages utilisateur des plugins two-factor-auth, carddav-contacts, wkd-keys et mailbox-detect sont renommées sous la forme canonique plugin.<nom-du-plugin>.* ; la migration des valeurs existantes est automatique à l'activation du plugin (copie puis suppression de l'ancienne clé, sans perte - en conflit la valeur déjà présente sous le nouveau nom est conservée). Attention : un retour à une version antérieure sans restauration de la sauvegarde de la base rend ces réglages invisibles à l'ancien code - pour la double authentification, les utilisateurs concernés apparaîtraient sans second facteur.
-
-### Corrigé
-
-- Composition : la demande d'accusé de réception n'était jamais transmise au destinataire - l'en-tête `Disposition-Notification-To` (et sa variante `X-Confirm-Reading-To` honorée par Outlook/Thunderbird) est désormais réellement émis dans les messages envoyés.
-- Brouillons de réponse ou de transfert : le message d'origine n'était jamais marqué "répondu"/"transféré" après l'envoi - la cible est désormais correctement persistée dans le brouillon et les drapeaux `\Answered`/`$Forwarded` sont posés.
-- Accusés de réception émis : le rapport partait mal formé (`multipart/mixed` au lieu de `multipart/report`, RFC 3798) et ne pouvait pas être exploité automatiquement par le client du demandeur.
-- Composition : les destinataires malformés (adresse sans domaine, `@` seul, doubles `@`...) passaient la validation et échouaient plus tard au SMTP ou partaient tronqués - ils sont désormais rejetés avec un message d'erreur explicite listant les adresses en cause.
-
-### Modifié
-
 - Refactor interne : la construction MIME des messages envoyés/brouillons et le stockage des pièces jointes temporaires de composition sont extraits de ComposeController vers des services dédiés (ComposeMessageBuilder, TmpUploads) - aucun changement de comportement ni d'API.
 - Refactor interne : la livraison des pièces jointes (téléchargement, aperçu .eml, zip) est extraite de MessagesController vers un contrôleur dédié AttachmentsController - aucun changement de comportement ni d'API.
 - Panneau d'administration : la répartition d'utilisation du stockage n'est plus calculée au chargement initial du panneau mais à la demande, à l'ouverture de l'onglet "À propos" (rechargée à chaque activation avec indicateur de chargement) - le scan récursif de storage/, dont le coût croît avec les caches, n'est plus payé à chaque affichage du panneau.
 
+### Corrigé
+
+- Contacts : l'import et le re-import de gros carnets ne balayent plus toute la table des adresses à chaque email recherché - un index insensible à la casse est ajouté aux bases contacts par utilisateur ; au benchmark local, 5000 contacts passent d'environ 6,0 s à 0,3-0,4 s par import.
+- Composition : la demande d'accusé de réception n'était jamais transmise au destinataire - l'en-tête `Disposition-Notification-To` (et sa variante `X-Confirm-Reading-To` honorée par Outlook/Thunderbird) est désormais réellement émis dans les messages envoyés.
+- Brouillons de réponse ou de transfert : le message d'origine n'était jamais marqué "répondu"/"transféré" après l'envoi - la cible est désormais correctement persistée dans le brouillon et les drapeaux `\Answered`/`$Forwarded` sont posés.
+- Accusés de réception émis : le rapport partait mal formé (`multipart/mixed` au lieu de `multipart/report`, RFC 3798) et ne pouvait pas être exploité automatiquement par le client du demandeur.
+- Composition : les destinataires malformés (adresse sans domaine, `@` seul, doubles `@`...) passaient la validation et échouaient plus tard au SMTP ou partaient tronqués - ils sont désormais rejetés avec un message d'erreur explicite listant les adresses en cause.
 
 ## [0.55.11] - 2026-11-25
 

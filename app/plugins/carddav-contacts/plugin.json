@@ -3,7 +3,7 @@
 	"label": "plugin.carddav-contacts.label",
 	"class": "CardDavContacts",
 	"main": "CardDavContacts.php",
-	"version": "0.12.5",
+	"version": "0.12.6",
 	"description": "plugin.carddav-contacts.description",
 	"hooks": ["app.data"]
 }
